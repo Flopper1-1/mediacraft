@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "W W",
+    "CRC"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "W": "minecraft:black_wool",
+    "C": "minecraft:copper_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "mediacraft:headphones"
+  }
+}

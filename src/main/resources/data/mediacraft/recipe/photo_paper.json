@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PPP",
+    "PWP",
+    "PPP"
+  ],
+  "key": {
+    "P": "minecraft:paper",
+    "W": "minecraft:white_dye"
+  },
+  "result": {
+    "id": "mediacraft:photo_paper",
+    "count": 8
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:big_brother",
+  "display": {
+    "icon": {
+      "id": "mediacraft:monitor"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.big_screen.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.big_screen.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "multiblock_monitor": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "multiblock_monitor"
+    ]
+  ]
+}

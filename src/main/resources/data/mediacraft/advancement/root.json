@@ -1,0 +1,44 @@
+{
+  "display": {
+    "icon": {
+      "id": "mediacraft:video_camera"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.root.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.root.description"
+    },
+    "background": "minecraft:gui/advancements/backgrounds/stone",
+    "frame": "task",
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "get_media_gear": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "mediacraft:portable_music_player",
+              "mediacraft:custom_music_disc",
+              "mediacraft:photo_camera",
+              "mediacraft:video_camera",
+              "mediacraft:flash_drive",
+              "mediacraft:security_camera",
+              "mediacraft:monitor",
+              "mediacraft:headphones",
+              "mediacraft:bodycam"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "get_media_gear"
+    ]
+  ]
+}

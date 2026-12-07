@@ -1,0 +1,34 @@
+{
+  "parent": "mediacraft:wireless_network",
+  "display": {
+    "icon": {
+      "id": "mediacraft:internet_module_netherite"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.global_surveillance.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.global_surveillance.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_netherite_internet": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "mediacraft:internet_module_netherite"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_netherite_internet"
+    ]
+  ]
+}

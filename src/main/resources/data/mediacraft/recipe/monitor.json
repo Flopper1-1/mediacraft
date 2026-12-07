@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IGI",
+    "GLG",
+    "IRI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:glass_pane",
+    "L": "minecraft:redstone_lamp",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "mediacraft:monitor"
+  }
+}

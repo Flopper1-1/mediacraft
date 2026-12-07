@@ -1,0 +1,34 @@
+{
+  "parent": "mediacraft:root",
+  "display": {
+    "icon": {
+      "id": "mediacraft:security_camera"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.watching_closely.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.watching_closely.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_security_cam": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "mediacraft:security_camera"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_security_cam"
+    ]
+  ]
+}

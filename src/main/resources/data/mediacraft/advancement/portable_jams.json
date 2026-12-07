@@ -1,0 +1,34 @@
+{
+  "parent": "mediacraft:root",
+  "display": {
+    "icon": {
+      "id": "mediacraft:portable_music_player"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.portable_jams.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.portable_jams.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_player": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "mediacraft:portable_music_player"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_player"
+    ]
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CCC",
+    "RNR",
+    "CCC"
+  ],
+  "key": {
+    "C": "minecraft:copper_ingot",
+    "R": "minecraft:redstone",
+    "N": "minecraft:note_block"
+  },
+  "result": {
+    "id": "mediacraft:audio_module_copper"
+  }
+}

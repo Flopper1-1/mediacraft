@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:mixtape_master",
+  "display": {
+    "icon": {
+      "id": "mediacraft:audio_module_gold"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.dj_playlist.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.dj_playlist.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "added_to_playlist": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "added_to_playlist"
+    ]
+  ]
+}

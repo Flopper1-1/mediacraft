@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "face=wall,facing=north": { "model": "mediacraft:block/security_camera" },
+    "face=wall,facing=east": { "model": "mediacraft:block/security_camera", "y": 90 },
+    "face=wall,facing=south": { "model": "mediacraft:block/security_camera", "y": 180 },
+    "face=wall,facing=west": { "model": "mediacraft:block/security_camera", "y": 270 },
+    "face=floor,facing=north": { "model": "mediacraft:block/security_camera_floor" },
+    "face=floor,facing=east": { "model": "mediacraft:block/security_camera_floor", "y": 90 },
+    "face=floor,facing=south": { "model": "mediacraft:block/security_camera_floor", "y": 180 },
+    "face=floor,facing=west": { "model": "mediacraft:block/security_camera_floor", "y": 270 },
+    "face=ceiling,facing=north": { "model": "mediacraft:block/security_camera_ceiling" },
+    "face=ceiling,facing=east": { "model": "mediacraft:block/security_camera_ceiling", "y": 90 },
+    "face=ceiling,facing=south": { "model": "mediacraft:block/security_camera_ceiling", "y": 180 },
+    "face=ceiling,facing=west": { "model": "mediacraft:block/security_camera_ceiling", "y": 270 }
+  }
+}

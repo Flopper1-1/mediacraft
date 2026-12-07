@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:say_cheese",
+  "display": {
+    "icon": {
+      "id": "mediacraft:flash_drive"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.lights_camera_action.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.lights_camera_action.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "saved_video": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "saved_video"
+    ]
+  ]
+}

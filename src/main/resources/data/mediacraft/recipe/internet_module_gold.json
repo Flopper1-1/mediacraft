@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GGG",
+    "GMG",
+    "GGG"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "M": "mediacraft:internet_module_iron"
+  },
+  "result": {
+    "id": "mediacraft:internet_module_gold"
+  }
+}

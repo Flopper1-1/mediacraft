@@ -1,0 +1,34 @@
+{
+  "parent": "mediacraft:dj_playlist",
+  "display": {
+    "icon": {
+      "id": "mediacraft:audio_module_netherite"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.studio_engineer.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.studio_engineer.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_netherite_audio": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "mediacraft:audio_module_netherite"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_netherite_audio"
+    ]
+  ]
+}

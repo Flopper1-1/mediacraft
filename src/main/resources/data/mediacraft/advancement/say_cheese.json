@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:root",
+  "display": {
+    "icon": {
+      "id": "mediacraft:photo_camera"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.say_cheese.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.say_cheese.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "printed_photo": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "printed_photo"
+    ]
+  ]
+}

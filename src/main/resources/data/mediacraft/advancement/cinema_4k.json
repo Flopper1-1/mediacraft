@@ -1,0 +1,34 @@
+{
+  "parent": "mediacraft:lights_camera_action",
+  "display": {
+    "icon": {
+      "id": "mediacraft:video_module_netherite"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.cinema_4k.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.cinema_4k.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_netherite_video": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "mediacraft:video_module_netherite"
+          }
+        ]
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_netherite_video"
+    ]
+  ]
+}

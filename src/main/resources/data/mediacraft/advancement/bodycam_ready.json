@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:lights_camera_action",
+  "display": {
+    "icon": {
+      "id": "mediacraft:bodycam"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.bodycam_ready.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.bodycam_ready.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "wearing_bodycam": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "wearing_bodycam"
+    ]
+  ]
+}

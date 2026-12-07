@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:smithing_transform",
+  "template": "minecraft:netherite_upgrade_smithing_template",
+  "base": "mediacraft:video_module_diamond",
+  "addition": "#minecraft:netherite_tool_materials",
+  "result": {
+    "id": "mediacraft:video_module_netherite"
+  }
+}

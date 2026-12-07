@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:watching_closely",
+  "display": {
+    "icon": {
+      "id": "mediacraft:monitor"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.big_brother.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.big_brother.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "linked_camera": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "linked_camera"
+    ]
+  ]
+}

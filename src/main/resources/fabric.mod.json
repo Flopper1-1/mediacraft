@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "mediacraft",
+  "version": "${version}",
+  "name": "MediaCraft",
+  "description": "Portable music players, custom audio disks, 20-minute jukebox/portable recording, still photo cameras with wall-hangable prints, and video cameras with tiered upgrades, preview limiters, audio/video filters, Simple Voice Chat capture, and shader support.",
+  "authors": [
+    "Flopper1-1"
+  ],
+  "contact": {
+    "sources": "https://github.com/Flopper1-1/mediacraft"
+  },
+  "license": "CC0-1.0",
+  "icon": "assets/mediacraft/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.flopper.mediacraft.MediaCraftMod"
+    ],
+    "client": [
+      "com.flopper.mediacraft.client.MediaCraftClient"
+    ],
+    "voicechat": [
+      "com.flopper.mediacraft.client.compat.VoiceChatCapturePlugin"
+    ]
+  },
+  "mixins": [
+    "mediacraft.mixins.json",
+    {
+      "config": "mediacraft.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "voicechat": "*",
+    "iris": "*"
+  }
+}
+

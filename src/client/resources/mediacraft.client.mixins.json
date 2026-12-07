@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "com.flopper.mediacraft.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CameraMixin",
+    "GameRendererMixin",
+    "SoundBufferMixin",
+    "ChannelMixin",
+    "SoundEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GGG",
+    "GMG",
+    "GGG"
+  ],
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "M": "mediacraft:audio_module_iron"
+  },
+  "result": {
+    "id": "mediacraft:audio_module_gold"
+  }
+}

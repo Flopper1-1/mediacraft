@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "IMI",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "M": "mediacraft:internet_module_copper"
+  },
+  "result": {
+    "id": "mediacraft:internet_module_iron"
+  }
+}

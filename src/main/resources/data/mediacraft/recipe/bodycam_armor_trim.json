@@ -1,0 +1,5 @@
+{
+  "type": "mediacraft:bodycam_smithing",
+  "template": "mediacraft:bodycam",
+  "base": "#minecraft:trimmable_armor"
+}

@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:portable_jams",
+  "display": {
+    "icon": {
+      "id": "mediacraft:custom_music_disc"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.mixtape_master.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.mixtape_master.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "burned_track": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "burned_track"
+    ]
+  ]
+}

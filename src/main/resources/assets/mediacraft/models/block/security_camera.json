@@ -1,0 +1,71 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "side": "mediacraft:block/security_camera",
+    "lens": "mediacraft:block/security_camera_lens",
+    "back": "mediacraft:block/security_camera_back",
+    "particle": "mediacraft:block/security_camera"
+  },
+  "elements": [
+    {
+      "from": [5, 5, 4],
+      "to": [11, 10.5, 13],
+      "faces": {
+        "north": { "texture": "#lens" },
+        "south": { "texture": "#back" },
+        "west": { "texture": "#side" },
+        "east": { "texture": "#side" },
+        "up": { "texture": "#side" },
+        "down": { "texture": "#side" }
+      }
+    },
+    {
+      "from": [4.5, 10.5, 1],
+      "to": [11.5, 11.5, 13],
+      "faces": {
+        "north": { "texture": "#back" },
+        "south": { "texture": "#back" },
+        "west": { "texture": "#back" },
+        "east": { "texture": "#back" },
+        "up": { "texture": "#side" },
+        "down": { "texture": "#back" }
+      }
+    },
+    {
+      "from": [6, 6, 1.5],
+      "to": [10, 10, 4],
+      "faces": {
+        "north": { "texture": "#lens" },
+        "south": { "texture": "#back" },
+        "west": { "texture": "#back" },
+        "east": { "texture": "#back" },
+        "up": { "texture": "#back" },
+        "down": { "texture": "#back" }
+      }
+    },
+    {
+      "from": [7, 7, 13],
+      "to": [9, 9, 16],
+      "faces": {
+        "north": { "texture": "#back" },
+        "south": { "texture": "#back" },
+        "west": { "texture": "#back" },
+        "east": { "texture": "#back" },
+        "up": { "texture": "#back" },
+        "down": { "texture": "#back" }
+      }
+    },
+    {
+      "from": [6, 6, 15],
+      "to": [10, 10, 16],
+      "faces": {
+        "north": { "texture": "#back" },
+        "south": { "texture": "#back" },
+        "west": { "texture": "#back" },
+        "east": { "texture": "#back" },
+        "up": { "texture": "#back" },
+        "down": { "texture": "#back" }
+      }
+    }
+  ]
+}

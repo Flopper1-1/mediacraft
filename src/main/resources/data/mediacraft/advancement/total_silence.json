@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:portable_jams",
+  "display": {
+    "icon": {
+      "id": "mediacraft:headphones"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.total_silence.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.total_silence.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "wearing_headphones": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "wearing_headphones"
+    ]
+  ]
+}

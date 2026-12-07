@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:big_brother",
+  "display": {
+    "icon": {
+      "id": "mediacraft:internet_module_copper"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.wireless_network.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.wireless_network.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "installed_net_module": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "installed_net_module"
+    ]
+  ]
+}
