@@ -6,10 +6,14 @@ import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.ManufacturerIdHelper;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.network.MediaNetworkState;
+import com.flopper.mediacraft.network.ModNetworking.NetworkDirectoryS2CPayload;
 import com.flopper.mediacraft.network.WirelessNetworkGraph;
 import com.flopper.mediacraft.network.WirelessNetworkGraph.WapNode;
+import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -293,5 +297,44 @@ class NetworkAndServerSystemTest {
 		assertEquals(solved.get(srvA).controllerPos(), solved.get(srvB).controllerPos());
 		assertEquals(5, InternetQualityTier.COPPER.getMaxServerDevices(solved.get(srvA).serverCount()));
 		assertTrue(servers.containsAll(solved.keySet()));
+	}
+
+	@Test
+	void networkDirectoryPayloadCompressesAndRoundTripsSnapshotsExceeding32Kb(@TempDir Path tempDir) {
+		MediaNetworkState net = new MediaNetworkState();
+		net.loadForWorld(tempDir);
+
+		for (int v = 0; v < 6; v++) {
+			UUID srvId = UUID.randomUUID();
+			BlockPos srvPos = new BlockPos(v * 200, 65, 0);
+			net.registerOrUpdateServer(srvId, srvPos, OVERWORLD, "Village-" + v,
+					InternetQualityTier.COPPER, true, true, 24, "6x2", true, "", null, false);
+			for (int c = 0; c < 33; c++) {
+				BlockPos camPos = new BlockPos(v * 200 + (c % 20), 66 + (c / 10), 2);
+				UUID camDevId = UUID.randomUUID();
+				net.registerOrUpdateCamera(camPos, OVERWORLD, "Cam-" + v + "-" + c, true, 0F, 20F, 1F, srvId);
+				net.connectDevice(srvId, camDevId, "Cam-" + v + "-" + c, "Security Camera", "Village", camPos, OVERWORLD, "");
+			}
+			for (int m = 0; m < 8; m++) {
+				BlockPos monPos = new BlockPos(v * 200 + m, 66, 3);
+				UUID monDevId = UUID.randomUUID();
+				net.registerOrUpdateMonitor(monPos, OVERWORLD, InternetQualityTier.COPPER, srvId, monDevId, monPos, OVERWORLD, null);
+				net.connectDevice(srvId, monDevId, "Mon-" + v + "-" + m, "Monitor", "Village", monPos, OVERWORLD, "");
+			}
+		}
+
+		String bigJson = net.toClientSnapshotJson();
+		assertTrue(bigJson.length() > 32_767, "Expected >32KB snapshot JSON, got " + bigJson.length());
+
+		RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+		try {
+			NetworkDirectoryS2CPayload original = new NetworkDirectoryS2CPayload(bigJson);
+			NetworkDirectoryS2CPayload.CODEC.encode(buf, original);
+			assertTrue(buf.readableBytes() < 64_000, "Compressed payload should be compact, got " + buf.readableBytes());
+			NetworkDirectoryS2CPayload decoded = NetworkDirectoryS2CPayload.CODEC.decode(buf);
+			assertEquals(bigJson, decoded.jsonSnapshot());
+		} finally {
+			buf.release();
+		}
 	}
 }

@@ -25,6 +25,7 @@ import java.util.UUID;
  */
 public final class MediaNetworkState {
 	private static final Gson GSON = new GsonBuilder().create();
+	private static final Gson COMPACT_GSON = new Gson();
 	private static final MediaNetworkState SERVER_INSTANCE = new MediaNetworkState();
 
 	public static final class ConnectedDevice {
@@ -407,7 +408,7 @@ public final class MediaNetworkState {
 		safe.waps = data.waps;
 		safe.cameras = data.cameras;
 		safe.monitors = data.monitors;
-		return GSON.toJson(safe);
+		return COMPACT_GSON.toJson(safe);
 	}
 
 	public synchronized void loadFromSnapshotJson(String json) {

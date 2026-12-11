@@ -64,8 +64,10 @@ import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -78,6 +80,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * Registers all C2S and S2C payloads and handles server-side media chunk storage & device mutations.
@@ -727,10 +731,36 @@ public final class ModNetworking {
 
 	public record NetworkDirectoryS2CPayload(String jsonSnapshot) implements CustomPacketPayload {
 		public static final Type<NetworkDirectoryS2CPayload> ID = new Type<>(MediaCraftMod.id("network_directory"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, NetworkDirectoryS2CPayload> CODEC = StreamCodec.composite(
-				ByteBufCodecs.STRING_UTF8, NetworkDirectoryS2CPayload::jsonSnapshot,
-				NetworkDirectoryS2CPayload::new
+		private static final int MAX_COMPRESSED_BYTES = 900_000;
+		private static final StreamCodec<io.netty.buffer.ByteBuf, byte[]> BYTE_CODEC = ByteBufCodecs.byteArray(MAX_COMPRESSED_BYTES);
+
+		public static final StreamCodec<RegistryFriendlyByteBuf, NetworkDirectoryS2CPayload> CODEC = StreamCodec.of(
+				(buf, payload) -> BYTE_CODEC.encode(buf, compressSnapshotJson(payload.jsonSnapshot())),
+				buf -> new NetworkDirectoryS2CPayload(decompressSnapshotJson(BYTE_CODEC.decode(buf)))
 		);
+
+		private static byte[] compressSnapshotJson(String json) {
+			byte[] raw = (json != null ? json : "").getBytes(StandardCharsets.UTF_8);
+			try (ByteArrayOutputStream baos = new ByteArrayOutputStream(Math.min(4096, raw.length));
+				 GZIPOutputStream gzip = new GZIPOutputStream(baos)) {
+				gzip.write(raw);
+				gzip.finish();
+				return baos.toByteArray();
+			} catch (IOException e) {
+				throw new IllegalStateException("Failed compressing network_directory snapshot", e);
+			}
+		}
+
+		private static String decompressSnapshotJson(byte[] compressed) {
+			if (compressed == null || compressed.length == 0) {
+				return "";
+			}
+			try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(compressed))) {
+				return new String(gzip.readAllBytes(), StandardCharsets.UTF_8);
+			} catch (IOException e) {
+				throw new IllegalStateException("Failed decompressing network_directory snapshot", e);
+			}
+		}
 
 		@Override
 		public Type<? extends CustomPacketPayload> type() {
