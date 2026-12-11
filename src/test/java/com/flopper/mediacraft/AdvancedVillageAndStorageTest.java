@@ -121,4 +121,39 @@ class AdvancedVillageAndStorageTest {
         assertTrue(AdvancedVillageManager.evaluateVandalismThreshold(0, 6, false));
         assertFalse(AdvancedVillageManager.evaluateVandalismThreshold(10, 20, true));
     }
+
+    @Test
+    void villageCamerasAndMonitorsCountTowardDatacenterCopperClusterLimit(@TempDir Path tempDir) {
+        MediaNetworkState net = new MediaNetworkState();
+        net.loadForWorld(tempDir);
+
+        UUID srvId = UUID.randomUUID();
+        // 24 linked Copper Servers => base 3 + 2 * 23 = 49 device capacity
+        net.registerOrUpdateServer(
+                srvId, new BlockPos(17, 65, -13), OVERWORLD, "Village Datacenter",
+                InternetQualityTier.COPPER, true, true, 24, "6x2", true, "", HardDriveTier.COPPER, false
+        );
+        assertEquals(49, net.getServer(srvId).maxDevices());
+
+        // 33 Security Cameras + 8 Monitors = 41 village devices counted toward server limit
+        for (int i = 0; i < 41; i++) {
+            assertTrue(net.connectDevice(
+                    srvId, UUID.randomUUID(), "VillageDev-" + i,
+                    i < 33 ? "Security Camera" : "Monitor",
+                    "Village", new BlockPos(i, 66, 0), OVERWORLD, ""
+            ).ok());
+        }
+        assertEquals(41, net.getServer(srvId).connectedDevices.size());
+
+        // Remaining 8 player slots work within Copper range, and the 50th connection is blocked at capacity
+        BlockPos nearServer = new BlockPos(17, 66, -10);
+        for (int i = 0; i < 8; i++) {
+            assertTrue(net.connectDevice(
+                    srvId, UUID.randomUUID(), "PlayerCam-" + i, "Video Camera", "p1", nearServer, OVERWORLD, ""
+            ).ok());
+        }
+        assertFalse(net.connectDevice(
+                srvId, UUID.randomUUID(), "OverflowDev", "Video Camera", "p1", nearServer, OVERWORLD, ""
+        ).ok());
+    }
 }

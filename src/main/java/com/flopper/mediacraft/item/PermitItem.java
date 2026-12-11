@@ -2,6 +2,7 @@ package com.flopper.mediacraft.item;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -49,7 +50,7 @@ public class PermitItem extends Item {
 
 	private static boolean hasPermit(Player player, PermitType type) {
 		if (player == null) return false;
-		if (player.isCreative()) return true;
+		if (player.isCreative() || player.hasEffect(MobEffects.HERO_OF_THE_VILLAGE)) return true;
 		Inventory inv = player.getInventory();
 		for (int i = 0; i < inv.getContainerSize(); i++) {
 			ItemStack s = inv.getItem(i);

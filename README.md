@@ -9,7 +9,7 @@
   ![Minecraft](https://img.shields.io/badge/Minecraft-26.3-62B47A?style=for-the-badge)
   ![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-0.20.1-DBD0B4?style=for-the-badge)
   ![Java](https://img.shields.io/badge/Java-25-ED8B00?style=for-the-badge)
-  ![Version](https://img.shields.io/badge/Version-3.0.0-orange?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Version-3.0.0--pre.2-orange?style=for-the-badge)
   ![Iris Shaders](https://img.shields.io/badge/Iris%20Shaders-Compatible-7E57C2?style=for-the-badge)
   ![Simple Voice Chat](https://img.shields.io/badge/Voice%20Chat-Supported-2196F3?style=for-the-badge)
   ![License](https://img.shields.io/badge/License-CC0--1.0-blue?style=for-the-badge)
@@ -54,7 +54,7 @@
   <tr>
     <td width="50%">
       <h3>Advanced Villages, Gold Golems &amp; Permits</h3>
-      Discover concrete-and-glass <b>Advanced Villages</b> (Apartments, Offices, Datacenter, Farms, Fishing Piers) across all village biomes with <b>Media Technicians</b>, <b>Mayors</b> (selling Premises &amp; Construction Permits), Copper camera/monitor networks, and patrolling <b>Gold Golems</b>!
+      Discover expanded concrete-and-glass <b>Advanced Villages</b> (3 Apartment Towers, City Hall, Corporate Offices, Datacenter, Greenhouse Farm) with <b>Media Technicians</b>, <b>Mayors</b>, working Guild Villagers, Hero-of-the-Village permit privileges, Gold-repaired <b>Gold Golems</b>, and night-lit camera lampposts!
     </td>
     <td width="50%">
       <h3>Real 3D Live Security Cameras</h3>
@@ -119,11 +119,11 @@ MediaCraft includes **18 custom advancements** under the **MediaCraft** root tab
 ## Installation
 
 ### Option 1: Modrinth Modpack (`.mrpack`) — Recommended
-Download `mediacraft-3.0.0.mrpack` from the [Releases](https://github.com/Flopper1-1/mediacraft/releases) page and open/import it directly in the **Modrinth App** or **Prism Launcher**. It bundles MediaCraft alongside the compatible versions of Fabric API, Simple Voice Chat, Sodium, and Iris Shaders.
+Download `mediacraft-3.0.0-pre.2.mrpack` from the [Releases](https://github.com/Flopper1-1/mediacraft/releases) page and open/import it directly in the **Modrinth App** or **Prism Launcher**. It bundles MediaCraft alongside the compatible versions of Fabric API, Simple Voice Chat, Sodium, and Iris Shaders.
 
 ### Option 2: Manual Fabric Installation (`.jar`)
 1. Install **Minecraft `26.3`** with **Fabric Loader `>=0.20.1`** and **Java `25`**.
-2. Drop **Fabric API** (`0.169.0+26.3` or newer for `26.3`) and `mediacraft-3.0.0.jar` into your `mods/` folder.
+2. Drop **Fabric API** (`0.169.0+26.3` or newer for `26.3`) and `mediacraft-3.0.0-pre.2.jar` into your `mods/` folder.
 3. *(Optional)* Install **Simple Voice Chat** for live player voice capture and **Iris Shaders** + **Sodium** for full shader compatibility.
 
 ---
@@ -139,8 +139,8 @@ cd mediacraft
 ```
 
 Generated artifacts in `build/libs/`:
-- **Mod JAR**: `build/libs/mediacraft-3.0.0.jar`
-- **Modrinth Modpack**: `build/libs/mediacraft-3.0.0.mrpack`
+- **Mod JAR**: `build/libs/mediacraft-3.0.0-pre.2.jar`
+- **Modrinth Modpack**: `build/libs/mediacraft-3.0.0-pre.2.mrpack`
 
 ---
 

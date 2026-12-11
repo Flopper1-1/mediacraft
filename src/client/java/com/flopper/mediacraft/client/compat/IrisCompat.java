@@ -35,7 +35,10 @@ public final class IrisCompat {
 	private static volatile boolean isolationReflectReady = false;
 	private static volatile Method getPipelineManagerMethod = null;
 	private static volatile Method getPipelineNullableMethod = null;
+	private static volatile Field pmPipelineField = null;
 	private static volatile Class<?> irisRenderingPipelineClass = null;
+	private static volatile Object cachedVanillaPipeline = null;
+	private static volatile boolean vanillaPipelineAttempted = false;
 
 	private static volatile Object frameCounterInstance = null;
 	private static volatile Field frameCounterCountField = null;
@@ -130,6 +133,7 @@ public final class IrisCompat {
 			getPipelineManagerMethod = irisClass.getMethod("getPipelineManager");
 			Class<?> pmClass = Class.forName("net.irisshaders.iris.pipeline.PipelineManager");
 			getPipelineNullableMethod = pmClass.getMethod("getPipelineNullable");
+			pmPipelineField = findField(pmClass, "pipeline");
 			irisRenderingPipelineClass = Class.forName("net.irisshaders.iris.pipeline.IrisRenderingPipeline");
 
 			Class<?> sysTimeClass = Class.forName("net.irisshaders.iris.uniforms.SystemTimeUniforms");
@@ -175,6 +179,10 @@ public final class IrisCompat {
 			Object pipeline = pm != null ? getPipelineNullableMethod.invoke(pm) : null;
 			if (pipeline == null || !irisRenderingPipelineClass.isInstance(pipeline)) {
 				return null;
+			}
+			Object vanillaPipe = getOrCreateVanillaPipeline();
+			if (vanillaPipe != null && pmPipelineField != null) {
+				return new PipelineSwapScope(pm, pipeline, vanillaPipe);
 			}
 			if (pipeline != cachedPipeline) {
 				rebuildPipelineCache(pipeline);
@@ -302,6 +310,107 @@ public final class IrisCompat {
 			Object supplier = getFieldValue(uniform.getClass(), uniform, "value");
 			if (supplier != null && supplier.getClass().getName().endsWith("MatrixUniforms$Previous")) {
 				seenPrevious.add(supplier);
+			}
+		}
+	}
+
+	private static Object getOrCreateVanillaPipeline() {
+		if (cachedVanillaPipeline != null || vanillaPipelineAttempted) {
+			return cachedVanillaPipeline;
+		}
+		vanillaPipelineAttempted = true;
+		try {
+			Class<?> vanillaPipeClass = Class.forName("net.irisshaders.iris.pipeline.VanillaRenderingPipeline");
+			var ctor = vanillaPipeClass.getDeclaredConstructor();
+			ctor.setAccessible(true);
+			cachedVanillaPipeline = ctor.newInstance();
+		} catch (Throwable ignored) {
+			cachedVanillaPipeline = null;
+		}
+		return cachedVanillaPipeline;
+	}
+
+	/**
+	 * Swaps Iris's active PipelineManager pipeline to Iris's lightweight VanillaRenderingPipeline
+	 * during offscreen CCTV captures so shader shadow passes, TAA, SSBOs, and colortex buffers are
+	 * never disturbed (stopping shader spazzing while keeping real 3D live feeds).
+	 */
+	private static final class PipelineSwapScope implements AutoCloseable {
+		private final Object pipelineManager;
+		private final Object originalPipeline;
+		private boolean hasFrameCounter;
+		private int savedFrameCount;
+		private boolean hasCapturedState;
+		private Matrix4f savedModelView;
+		private Matrix4f savedProjection;
+		private Vector3d savedFogColor;
+		private float savedFogDensity;
+		private float savedDarkness;
+		private float savedTickDelta;
+		private float savedRealTickDelta;
+		private float savedCloudTime;
+
+		PipelineSwapScope(Object pipelineManager, Object originalPipeline, Object vanillaPipeline) {
+			this.pipelineManager = pipelineManager;
+			this.originalPipeline = originalPipeline;
+			try {
+				if (frameCounterInstance != null && frameCounterCountField != null) {
+					this.savedFrameCount = frameCounterCountField.getInt(frameCounterInstance);
+					this.hasFrameCounter = true;
+				}
+			} catch (Throwable ignored) {
+			}
+			try {
+				if (capturedStateInstance != null) {
+					Object mv = csGbufferModelViewField != null ? csGbufferModelViewField.get(capturedStateInstance) : null;
+					Object proj = csGbufferProjectionField != null ? csGbufferProjectionField.get(capturedStateInstance) : null;
+					Object fog = csFogColorField != null ? csFogColorField.get(capturedStateInstance) : null;
+					this.savedModelView = mv instanceof Matrix4fc m ? new Matrix4f(m) : null;
+					this.savedProjection = proj instanceof Matrix4fc m ? new Matrix4f(m) : null;
+					this.savedFogColor = fog instanceof Vector3d v ? new Vector3d(v) : null;
+					this.savedFogDensity = csFogDensityField != null ? csFogDensityField.getFloat(capturedStateInstance) : 0.0f;
+					this.savedDarkness = csDarknessField != null ? csDarknessField.getFloat(capturedStateInstance) : 0.0f;
+					this.savedTickDelta = csTickDeltaField != null ? csTickDeltaField.getFloat(capturedStateInstance) : 0.0f;
+					this.savedRealTickDelta = csRealTickDeltaField != null ? csRealTickDeltaField.getFloat(capturedStateInstance) : 0.0f;
+					this.savedCloudTime = csCloudTimeField != null ? csCloudTimeField.getFloat(capturedStateInstance) : 0.0f;
+					this.hasCapturedState = true;
+				}
+			} catch (Throwable ignored) {
+			}
+			try {
+				pmPipelineField.set(pipelineManager, vanillaPipeline);
+			} catch (Throwable ignored) {
+			}
+		}
+
+		@Override
+		public void close() {
+			try {
+				pmPipelineField.set(pipelineManager, originalPipeline);
+			} catch (Throwable ignored) {
+			}
+			if (hasCapturedState && capturedStateInstance != null) {
+				try {
+					if (csGbufferModelViewField != null && savedModelView != null) {
+						csGbufferModelViewField.set(capturedStateInstance, new Matrix4f(savedModelView));
+					}
+					if (csGbufferProjectionField != null && savedProjection != null) {
+						csGbufferProjectionField.set(capturedStateInstance, new Matrix4f(savedProjection));
+					}
+					restoreVec3d(csFogColorField, capturedStateInstance, savedFogColor);
+					if (csFogDensityField != null) csFogDensityField.setFloat(capturedStateInstance, savedFogDensity);
+					if (csDarknessField != null) csDarknessField.setFloat(capturedStateInstance, savedDarkness);
+					if (csTickDeltaField != null) csTickDeltaField.setFloat(capturedStateInstance, savedTickDelta);
+					if (csRealTickDeltaField != null) csRealTickDeltaField.setFloat(capturedStateInstance, savedRealTickDelta);
+					if (csCloudTimeField != null) csCloudTimeField.setFloat(capturedStateInstance, savedCloudTime);
+				} catch (Throwable ignored) {
+				}
+			}
+			if (hasFrameCounter && frameCounterInstance != null && frameCounterCountField != null) {
+				try {
+					frameCounterCountField.setInt(frameCounterInstance, savedFrameCount);
+				} catch (Throwable ignored) {
+				}
 			}
 		}
 	}

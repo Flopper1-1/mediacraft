@@ -143,13 +143,29 @@ class RecipeAndAssetValidationTest {
 		assertTrue(villagesJson.getAsJsonArray("structures").toString().contains("mediacraft:advanced_village"),
 				"Vanilla villages structure_set override must include mediacraft:advanced_village");
 
-		for (String lootName : List.of("apartment", "office", "datacenter", "farm", "fishing")) {
+		for (String lootName : List.of("apartment", "office", "datacenter", "farm")) {
 			Path lootPath = res.resolve("data/mediacraft/loot_table/chests/advanced_village_" + lootName + ".json");
 			assertTrue(Files.isRegularFile(lootPath), "Missing loot table: " + lootPath);
 			JsonObject lootObj = JsonParser.parseString(Files.readString(lootPath)).getAsJsonObject();
 			assertEquals("minecraft:chest", lootObj.get("type").getAsString());
 			assertTrue(lootObj.has("pools"), "Loot table missing pools: " + lootName);
 		}
+		assertFalse(Files.exists(res.resolve("data/mediacraft/loot_table/chests/advanced_village_fishing.json")),
+				"Removed fishing loot table must not exist");
+
+		Path goldGolemLoot = res.resolve("data/mediacraft/loot_table/entities/gold_golem.json");
+		assertTrue(Files.isRegularFile(goldGolemLoot), "Missing gold_golem entity loot table");
+		JsonObject ggLoot = JsonParser.parseString(Files.readString(goldGolemLoot)).getAsJsonObject();
+		assertEquals("minecraft:entity", ggLoot.get("type").getAsString());
+		assertTrue(ggLoot.getAsJsonArray("pools").toString().contains("minecraft:gold_ingot"));
+
+		Path jobSiteTag = res.resolve("data/minecraft/tags/point_of_interest_type/acquirable_job_site.json");
+		assertTrue(Files.isRegularFile(jobSiteTag), "Missing acquirable_job_site tag");
+		String jobTagText = Files.readString(jobSiteTag);
+		assertTrue(jobTagText.contains("mediacraft:technician") && jobTagText.contains("mediacraft:mayor"));
+
+		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/textures/entity/villager/profession/technician.png")));
+		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/textures/entity/villager/profession/mayor.png")));
 
 		JsonParser.parseString(Files.readString(res.resolve("fabric.mod.json")));
 		JsonParser.parseString(Files.readString(res.resolve("mediacraft.mixins.json")));

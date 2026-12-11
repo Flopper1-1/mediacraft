@@ -277,9 +277,14 @@ public final class AdvancedVillageState {
         public final List<ZoneBox> restrictedZones = new ArrayList<>();
         public final List<CameraSetup> cameras = new ArrayList<>();
         public final List<MonitorSetup> monitors = new ArrayList<>();
+        public final List<BlockPos> technicianPositions = new ArrayList<>();
         public final Set<Long> protectedMediaBlocks = Collections.synchronizedSet(new HashSet<>());
         public boolean serverWired = false;
         public boolean wapWired = false;
+        public boolean mayorVerified = false;
+        public boolean techniciansVerified = false;
+        @Nullable
+        public BlockPos mayorPos;
         @Nullable
         public UUID datacenterServerId;
 
@@ -346,9 +351,25 @@ public final class AdvancedVillageState {
             }
             o.addProperty("serverWired", serverWired);
             o.addProperty("wapWired", wapWired);
+            o.addProperty("mayorVerified", mayorVerified);
+            o.addProperty("techniciansVerified", techniciansVerified);
+            if (mayorPos != null) {
+                o.addProperty("mxp", mayorPos.getX());
+                o.addProperty("myp", mayorPos.getY());
+                o.addProperty("mzp", mayorPos.getZ());
+            }
             if (datacenterServerId != null) {
                 o.addProperty("datacenterServerId", datacenterServerId.toString());
             }
+            JsonArray techArr = new JsonArray();
+            for (BlockPos tp : technicianPositions) {
+                JsonObject to = new JsonObject();
+                to.addProperty("x", tp.getX());
+                to.addProperty("y", tp.getY());
+                to.addProperty("z", tp.getZ());
+                techArr.add(to);
+            }
+            o.add("technicianPositions", techArr);
             JsonArray zonesArr = new JsonArray();
             for (ZoneBox z : restrictedZones) {
                 zonesArr.add(z.toJson());
@@ -392,6 +413,17 @@ public final class AdvancedVillageState {
                 );
                 rec.serverWired = o.has("serverWired") && o.get("serverWired").getAsBoolean();
                 rec.wapWired = o.has("wapWired") && o.get("wapWired").getAsBoolean();
+                rec.mayorVerified = o.has("mayorVerified") && o.get("mayorVerified").getAsBoolean();
+                rec.techniciansVerified = o.has("techniciansVerified") && o.get("techniciansVerified").getAsBoolean();
+                if (o.has("mxp")) {
+                    rec.mayorPos = new BlockPos(o.get("mxp").getAsInt(), o.get("myp").getAsInt(), o.get("mzp").getAsInt());
+                }
+                if (o.has("technicianPositions")) {
+                    for (JsonElement el : o.getAsJsonArray("technicianPositions")) {
+                        JsonObject to = el.getAsJsonObject();
+                        rec.technicianPositions.add(new BlockPos(to.get("x").getAsInt(), to.get("y").getAsInt(), to.get("z").getAsInt()));
+                    }
+                }
                 if (o.has("datacenterServerId")) {
                     rec.datacenterServerId = UUID.fromString(o.get("datacenterServerId").getAsString());
                 }

@@ -161,10 +161,10 @@ public class MonitorBlockEntityRenderer implements BlockEntityRenderer<MonitorBl
 		float rx = right.getStepX();
 		float rz = right.getStepZ();
 
-		// Local coordinates relative to controller block [0..1]^3 (extra Z-offset prevents shader depth glitching)
-		float baseX = 0.5F - 0.5F * rx + 0.509F * fx;
-		float baseZ = 0.5F - 0.5F * rz + 0.509F * fz;
-		float margin = 0.05F;
+		// Local coordinates relative to controller block [0..1]^3 (clean physical offset avoids shader depth glitching)
+		float baseX = 0.5F - 0.5F * rx + 0.506F * fx;
+		float baseZ = 0.5F - 0.5F * rz + 0.506F * fz;
+		float margin = 0.06F;
 		float spanW = Math.max(0.2F, state.width - margin * 2.0F);
 		float spanH = Math.max(0.2F, state.height - margin * 2.0F);
 
@@ -175,10 +175,22 @@ public class MonitorBlockEntityRenderer implements BlockEntityRenderer<MonitorBl
 		float y0 = margin;
 		float y1 = margin + spanH;
 
+		// Slim matte dark bezel frame right behind the active screen quad
+		float bzMargin = 0.02F;
+		float bzSpanW = Math.max(0.3F, state.width - bzMargin * 2.0F);
+		float bzSpanH = Math.max(0.3F, state.height - bzMargin * 2.0F);
+		float bx0 = (0.5F - 0.5F * rx + 0.503F * fx) + rx * bzMargin;
+		float bz0 = (0.5F - 0.5F * rz + 0.503F * fz) + rz * bzMargin;
+		float bx1 = bx0 + rx * bzSpanW;
+		float bz1 = bz0 + rz * bzSpanW;
+
 		int light = 0x00F000F0; // Self-lit screen
 		int tint = state.screenTexture == STANDBY_TEX ? 0xFF151820 : 0xFFFFFFFF;
 
-		collector.submitCustomGeometry(poseStack, RenderTypes.entitySolidZOffsetForward(state.screenTexture), (pose, vc) -> {
+		collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(STANDBY_TEX), (pose, vc) -> {
+			emitScreenQuad(pose, vc, bx0, bzMargin, bz0, bx1, bzMargin + bzSpanH, bz1, fx, fz, 0x00400040, 0xFF0A0D12);
+		});
+		collector.submitCustomGeometry(poseStack, RenderTypes.entitySolid(state.screenTexture), (pose, vc) -> {
 			emitScreenQuad(pose, vc, x0, y0, z0, x1, y1, z1, fx, fz, light, tint);
 		});
 	}

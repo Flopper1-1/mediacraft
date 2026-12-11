@@ -8,7 +8,10 @@ import com.flopper.mediacraft.block.ServerMultiblockHelper;
 import com.flopper.mediacraft.block.WirelessAccessPointBlockEntity;
 import com.flopper.mediacraft.entity.GoldGolemEntity;
 import com.flopper.mediacraft.item.PermitItem;
+import com.flopper.mediacraft.network.MediaNetworkState;
+import com.flopper.mediacraft.network.ModNetworking;
 import com.flopper.mediacraft.registry.ModItems;
+import com.flopper.mediacraft.registry.ModVillagers;
 import com.flopper.mediacraft.village.AdvancedVillageState.CameraSetup;
 import com.flopper.mediacraft.village.AdvancedVillageState.MonitorSetup;
 import com.flopper.mediacraft.village.AdvancedVillageState.VillageRecord;
@@ -22,8 +25,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.core.Holder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -227,14 +234,27 @@ public final class AdvancedVillageManager {
                 }
             }
             if (village.datacenterServerId != null) {
+                MediaNetworkState netState = MediaNetworkState.getServerState();
                 for (CameraSetup cam : village.cameras) {
                     if (!cam.wired && level.isLoaded(cam.pos)) {
                         if (level.getBlockEntity(cam.pos) instanceof SecurityCameraBlockEntity cbe) {
-                            cbe.updateSettings(cam.name, 0.0F, cam.pitch, true, true, 0.7F, 45.0F, 1.0F, false, false);
-                            cbe.setLinkedServerId(Optional.of(village.datacenterServerId));
-                            cbe.pushToServerRegistry();
-                            cam.wired = true;
-                            dirty = true;
+                            var res = netState.connectDevice(
+                                    village.datacenterServerId,
+                                    cbe.getDeviceId(),
+                                    cam.name,
+                                    "Security Camera",
+                                    "Village",
+                                    cam.pos,
+                                    village.dimension.toString(),
+                                    ""
+                            );
+                            if (res.ok() || village.wapWired) {
+                                cbe.updateSettings(cam.name, 0.0F, cam.pitch, true, true, 0.7F, 45.0F, 1.0F, false, false);
+                                cbe.setLinkedServerId(Optional.of(village.datacenterServerId));
+                                cbe.pushToServerRegistry();
+                                cam.wired = true;
+                                dirty = true;
+                            }
                         }
                     }
                 }
@@ -246,6 +266,16 @@ public final class AdvancedVillageManager {
                             ctrl.setInsertedInternetModule(new ItemStack(ModItems.INTERNET_MODULE_COPPER));
                             ctrl.renameMonitor(mon.label);
                             ctrl.setLinkedServerId(Optional.of(village.datacenterServerId));
+                            netState.connectDevice(
+                                    village.datacenterServerId,
+                                    ctrl.getDeviceId(),
+                                    mon.label,
+                                    "Monitor",
+                                    "Village",
+                                    mon.monitorPos,
+                                    village.dimension.toString(),
+                                    ""
+                            );
                             ctrl.setLinkedCamera(Optional.of(mon.cameraPos), Optional.of(village.dimension));
                             ctrl.pushToServerRegistry();
                             mon.wired = true;
@@ -254,9 +284,53 @@ public final class AdvancedVillageManager {
                     }
                 }
             }
+            if (!village.mayorVerified && village.mayorPos != null && level.isLoaded(village.mayorPos)) {
+                ensureProfessionVillagerPresent(level, village.mayorPos, ModVillagers.getMayorHolder());
+                village.mayorVerified = true;
+                dirty = true;
+            }
+            if (!village.techniciansVerified && !village.technicianPositions.isEmpty()) {
+                boolean allLoaded = true;
+                for (BlockPos tp : village.technicianPositions) {
+                    if (!level.isLoaded(tp)) {
+                        allLoaded = false;
+                        break;
+                    }
+                }
+                if (allLoaded) {
+                    for (BlockPos tp : village.technicianPositions) {
+                        ensureProfessionVillagerPresent(level, tp, ModVillagers.getTechnicianHolder());
+                    }
+                    village.techniciansVerified = true;
+                    dirty = true;
+                }
+            }
         }
         if (dirty) {
             AdvancedVillageState.get().saveToDisk();
+            ModNetworking.scheduleNetworkDirectorySync();
+        }
+    }
+
+    private static void ensureProfessionVillagerPresent(
+            ServerLevel level, BlockPos pos, Holder<VillagerProfession> profession
+    ) {
+        AABB checkBox = new AABB(pos).inflate(16.0, 6.0, 16.0);
+        boolean found = level.getEntitiesOfClass(Villager.class, checkBox).stream()
+                .anyMatch(v -> v.getVillagerData().profession().equals(profession));
+        if (found) {
+            return;
+        }
+        Villager v = EntityTypes.VILLAGER.create(level, EntitySpawnReason.STRUCTURE);
+        if (v != null) {
+            v.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            v.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), EntitySpawnReason.STRUCTURE, null);
+            v.setVillagerData(v.getVillagerData().withProfession(profession).withLevel(1));
+            v.setVillagerXp(1);
+            v.setVillagerDataFinalized(true);
+            v.setPersistenceRequired();
+            v.refreshBrain(level);
+            level.addFreshEntity(v);
         }
     }
 

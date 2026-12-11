@@ -3,6 +3,7 @@
   "package": "com.flopper.mediacraft.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "AbstractVillagerAccessor",
     "JukeboxBlockMixin",
     "JukeboxBlockEntityMixin",
     "VillagerMixin"
