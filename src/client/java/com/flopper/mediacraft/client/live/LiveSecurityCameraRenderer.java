@@ -64,7 +64,6 @@ public final class LiveSecurityCameraRenderer {
 	private static final Map<BlockPos, FeedState> FEEDS = new ConcurrentHashMap<>();
 	private static final AtomicBoolean REAL_CAPTURE_IN_FLIGHT = new AtomicBoolean(false);
 	private static int roundRobinCursor = 0;
-	private static volatile long lastRealCaptureMs = 0L;
 
 	private static volatile boolean capturing = false;
 	private static volatile Vec3 captureOrigin = Vec3.ZERO;
@@ -149,9 +148,6 @@ public final class LiveSecurityCameraRenderer {
 		}
 
 		long now = System.currentTimeMillis();
-		if (IrisCompat.isShaderPackInUse() && (now - lastRealCaptureMs) < 40L) {
-			return;
-		}
 		List<SecurityCameraBlockEntity> due = new ArrayList<>();
 		for (SecurityCameraBlockEntity cam : SecurityCameraBlockEntity.getLoadedCameras()) {
 			if (cam.getLevel() != level || !cam.isActive()) continue;
@@ -187,10 +183,10 @@ public final class LiveSecurityCameraRenderer {
 		Vec3 forward = new Vec3(-Math.sin(yawRad) * cosP, -Math.sin(pitchRad), Math.cos(yawRad) * cosP).normalize();
 
 		AttachFace face = target.getAttachFace();
-		double yBias = face == AttachFace.CEILING ? -0.35 : (face == AttachFace.FLOOR ? 0.25 : -0.05);
+		double yBias = face == AttachFace.CEILING ? -0.15 : (face == AttachFace.FLOOR ? 0.15 : 0.0);
 		double zoom = Math.max(1.0, Math.min(4.0, target.getZoom()));
 
-		captureOrigin = Vec3.atCenterOf(target.getBlockPos()).add(forward.scale(0.42)).add(0.0, yBias, 0.0);
+		captureOrigin = Vec3.atCenterOf(target.getBlockPos()).add(forward.scale(0.55)).add(0.0, yBias, 0.0);
 		captureYaw = yaw;
 		capturePitch = pitch;
 		captureFov = (float) (70.0 / zoom);
@@ -198,7 +194,6 @@ public final class LiveSecurityCameraRenderer {
 		if (!REAL_CAPTURE_IN_FLIGHT.compareAndSet(false, true)) {
 			return;
 		}
-		lastRealCaptureMs = now;
 		AutoCloseable irisIsolation = IrisCompat.beginIsolatedCapture();
 		capturing = true;
 		try {
@@ -253,39 +248,14 @@ public final class LiveSecurityCameraRenderer {
 	}
 
 	private static void stampLiveIndicator(int[] pixels, boolean recording) {
-		// Crisp CCTV viewfinder corner brackets & live status pill
-		int bracket = 0xCCFFFFFF;
-		int len = 10;
-		for (int i = 0; i < len; i++) {
-			setPx(pixels, 4 + i, 4, bracket);
-			setPx(pixels, 4, 4 + i, bracket);
-			setPx(pixels, FEED_W - 5 - i, 4, bracket);
-			setPx(pixels, FEED_W - 5, 4 + i, bracket);
-			setPx(pixels, 4 + i, FEED_H - 5, bracket);
-			setPx(pixels, 4, FEED_H - 5 - i, bracket);
-			setPx(pixels, FEED_W - 5 - i, FEED_H - 5, bracket);
-			setPx(pixels, FEED_W - 5, FEED_H - 5 - i, bracket);
-		}
-		// Dark backing pill around live dot
-		for (int y = 6; y < 14; y++) {
-			for (int x = 7; x < 17; x++) {
-				pixels[y * FEED_W + x] = 0xAA101318;
-			}
-		}
 		boolean blink = ((System.currentTimeMillis() / 500L) % 2) == 0;
 		if (blink) {
-			int dotColor = recording ? 0xFFFF3333 : 0xFF33FF77;
-			for (int y = 8; y < 12; y++) {
-				for (int x = 9; x < 15; x++) {
+			int dotColor = recording ? 0xFFFF2222 : 0xFF44FF44;
+			for (int y = 5; y < 11; y++) {
+				for (int x = 6; x < 12; x++) {
 					pixels[y * FEED_W + x] = dotColor;
 				}
 			}
-		}
-	}
-
-	private static void setPx(int[] pixels, int x, int y, int argb) {
-		if (x >= 0 && x < FEED_W && y >= 0 && y < FEED_H) {
-			pixels[y * FEED_W + x] = argb;
 		}
 	}
 
