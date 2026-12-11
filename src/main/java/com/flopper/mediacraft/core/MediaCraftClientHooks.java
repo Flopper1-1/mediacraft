@@ -1,8 +1,13 @@
 package com.flopper.mediacraft.core;
 
 import com.flopper.mediacraft.core.ModDataComponents.PrintedPhotoData;
+import com.flopper.mediacraft.network.WirelessNetworkGraph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Bridge invoked from common interaction code on the client side, implemented by MediaCraftClient.
@@ -57,6 +62,38 @@ public interface MediaCraftClientHooks {
 	}
 
 	default void openMonitorScreen(BlockPos pos) {
+	}
+
+	default void openServerScreen(BlockPos pos) {
+	}
+
+	default void openWapScreen(BlockPos pos) {
+	}
+
+	default WirelessNetworkGraph.EffectiveConnection resolveClientMonitorConnection(
+			BlockPos monPos, String monDim, Optional<InternetQualityTier> localTier,
+			Optional<UUID> serverId, UUID monDevId, BlockPos targetPos, String targetDim
+	) {
+		return WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
+	}
+
+	default WirelessNetworkGraph.EffectiveConnection inspectClientMonitorCoverage(
+			BlockPos monPos, String monDim, Optional<InternetQualityTier> localTier,
+			Optional<UUID> serverId, UUID monDevId
+	) {
+		return WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
+	}
+
+	default Optional<VideoQualityTier> resolveClientServerVideoTier(ItemStack stack) {
+		return Optional.empty();
+	}
+
+	default Optional<AudioQualityTier> resolveClientServerAudioTier(ItemStack stack) {
+		return Optional.empty();
+	}
+
+	default Optional<InternetQualityTier> resolveClientServerInternetTier(ItemStack stack) {
+		return Optional.empty();
 	}
 
 	default String formatDuration(long durationMs) {

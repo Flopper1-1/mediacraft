@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 
 /**
  * Portable Music Player: plays inserted discs or unlimited collected playlists without quality limits.
- * Starts with NO writer Audio Upgrade Module installed; must insert a writer module to record/burn audio onto disks.
+ * Starts with NO writer Audio Upgrade Module installed; uses inserted module or a connected Server's Audio Module.
  */
 public class PortableMusicPlayerItem extends Item {
 	public static final int SLOT_COUNT = 2;
@@ -49,12 +49,17 @@ public class PortableMusicPlayerItem extends Item {
 		return DeviceSlotHelper.getSlot(playerStack, SLOT_COUNT, SLOT_WRITER_AUDIO_MODULE);
 	}
 
-	public static Optional<AudioQualityTier> getWriterTier(ItemStack playerStack) {
+	public static Optional<AudioQualityTier> getLocalWriterTier(ItemStack playerStack) {
 		ItemStack modStack = getWriterModuleStack(playerStack);
 		if (modStack.getItem() instanceof AudioUpgradeModuleItem mod) {
 			return Optional.of(mod.getTier());
 		}
 		return getData(playerStack).writerModuleTier();
+	}
+
+	public static Optional<AudioQualityTier> getWriterTier(ItemStack playerStack) {
+		Optional<AudioQualityTier> local = getLocalWriterTier(playerStack);
+		return local.isPresent() ? local : MediaCraftClientHooks.get().resolveClientServerAudioTier(playerStack);
 	}
 
 	public static void syncDataFromSlots(ItemStack playerStack) {
@@ -103,10 +108,11 @@ public class PortableMusicPlayerItem extends Item {
 		}
 		Optional<AudioQualityTier> writerTier = getWriterTier(stack);
 		if (writerTier.isPresent()) {
+			String via = getLocalWriterTier(stack).isEmpty() ? " [Server]" : "";
 			tooltip.accept(Component.literal("Disk Writer Module: " + writerTier.get().getDisplayName()
-					+ " (" + writerTier.get().formatSpec() + ")").withStyle(ChatFormatting.AQUA));
+					+ " (" + writerTier.get().formatSpec() + ")" + via).withStyle(ChatFormatting.AQUA));
 		} else {
-			tooltip.accept(Component.literal("Disk Writer Module: NONE (Insert Audio Module to write/record)")
+			tooltip.accept(Component.literal("Disk Writer Module: NONE (Insert Audio Module or Link Server)")
 					.withStyle(ChatFormatting.RED));
 		}
 		tooltip.accept(Component.literal("Playlist: " + playlist.size() + " track(s)"

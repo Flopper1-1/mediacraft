@@ -30,8 +30,12 @@
   "item.mediacraft.headphones": "Noise-Canceling Headphones",
   "item.mediacraft.security_camera": "Security Camera",
   "item.mediacraft.monitor": "Monitor",
+  "item.mediacraft.server": "Server",
+  "item.mediacraft.wireless_access_point": "Wireless Access Point",
   "block.mediacraft.security_camera": "Security Camera",
   "block.mediacraft.monitor": "Monitor",
+  "block.mediacraft.server": "Server",
+  "block.mediacraft.wireless_access_point": "Wireless Access Point",
   "advancement.mediacraft.root.title": "MediaCraft",
   "advancement.mediacraft.root.description": "Craft recording gear, cameras, monitors, and custom audio hardware",
   "advancement.mediacraft.portable_jams.title": "Portable Jams",
@@ -61,5 +65,11 @@
   "advancement.mediacraft.wireless_network.title": "Cutting the Cord",
   "advancement.mediacraft.wireless_network.description": "Install an Internet Upgrade Module into a Monitor",
   "advancement.mediacraft.global_surveillance.title": "Global Surveillance",
-  "advancement.mediacraft.global_surveillance.description": "Craft a Netherite Internet Module with a 2000-block wireless range"
+  "advancement.mediacraft.global_surveillance.description": "Craft a Netherite Internet Module with a 2000-block wireless range",
+  "advancement.mediacraft.server_admin.title": "SysAdmin",
+  "advancement.mediacraft.server_admin.description": "Install a Network Module into a MediaCraft Server block to stream modules wirelessly",
+  "advancement.mediacraft.mesh_network.title": "Range Extender",
+  "advancement.mediacraft.mesh_network.description": "Configure a Wireless Access Point to extend reachable device & monitor internet ranges",
+  "advancement.mediacraft.cross_dim_stream.title": "Interdimensional Feed",
+  "advancement.mediacraft.cross_dim_stream.description": "Stream a live camera feed to a Monitor across dimensions using Diamond or Netherite Internet"
 }

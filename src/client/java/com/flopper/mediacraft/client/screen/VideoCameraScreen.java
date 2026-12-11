@@ -6,13 +6,17 @@ import com.flopper.mediacraft.client.capture.ShaderFramebufferCapture;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
 import com.flopper.mediacraft.core.AudioFilter;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.FlashDriveData;
 import com.flopper.mediacraft.core.ModDataComponents.VideoCameraData;
 import com.flopper.mediacraft.core.VideoFilter;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
+import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.FlashDriveItem;
+import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import com.flopper.mediacraft.media.AviVideoExporter;
@@ -231,25 +235,57 @@ public class VideoCameraScreen extends Screen {
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Swap Video Module"),
 				b -> swapVideoModule()
-		).bounds(cx - 190, top + 74, 180, 18).build());
+		).bounds(cx - 190, top + 72, 122, 18).build());
 
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Swap Audio Module"),
 				b -> swapAudioModule()
-		).bounds(cx - 190, top + 98, 180, 18).build());
+		).bounds(cx - 64, top + 72, 122, 18).build());
+
+		this.addRenderableWidget(Button.builder(
+				Component.literal("Swap Net Module"),
+				b -> swapInternetModule()
+		).bounds(cx + 62, top + 72, 128, 18).build());
+
+		DeviceLinkData linkData = DeviceSlotHelper.readLinkData(getCamera());
+		this.addRenderableWidget(Button.builder(
+				Component.literal(ServerLinkUiHelper.describeServer(linkData.linkedServerId(), linkData.deviceId())),
+				b -> {
+					if (minecraft != null && minecraft.player != null) {
+						statusMessage = ServerLinkUiHelper.cycleOrToggleHandheld(
+								hand.ordinal(), linkData.linkedServerId(),
+								minecraft.player.blockPosition(), ServerLinkUiHelper.currentDimId()
+						);
+					}
+				}
+		).bounds(cx - 190, top + 100, 180, 18).build());
+
+		this.addRenderableWidget(Button.builder(
+				Component.literal("Link Monitor"),
+				b -> ClientPlayNetworking.send(buildPayload(VideoCameraActionC2SPayload.ACTION_LINK_NEARBY_MONITOR, -1))
+		).bounds(cx - 4, top + 100, 90, 18).build());
+
+		this.addRenderableWidget(Button.builder(
+				Component.literal("Stream: " + (linkData.liveStreaming() ? "ON" : "OFF")),
+				b -> {
+					ClientPlayNetworking.send(buildPayload(VideoCameraActionC2SPayload.ACTION_TOGGLE_LIVE_STREAM, -1));
+					boolean cur = DeviceSlotHelper.readLinkData(getCamera()).liveStreaming();
+					b.setMessage(Component.literal("Stream: " + (!cur ? "ON" : "OFF")));
+				}
+		).bounds(cx + 90, top + 100, 100, 18).build());
 
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Snap Photo (P)"),
 				b -> {
 					Optional<VideoQualityTier> vt = VideoCameraItem.getVideoTier(getCamera());
 					if (vt.isEmpty()) {
-						statusMessage = "Insert a Video Upgrade Module first!";
+						statusMessage = "Insert a Video Module or link a Server first!";
 						return;
 					}
 					MediaCraftClientHooks.get().triggerPhotoCapture(hand, vt.get(), optMaxHeight);
 					onClose();
 				}
-		).bounds(cx - 190, top + 124, 185, 18).build());
+		).bounds(cx - 190, top + 126, 185, 18).build());
 
 		boolean isRec = ShaderFramebufferCapture.getInstance().isVideoRecording();
 		this.addRenderableWidget(Button.builder(
@@ -258,7 +294,7 @@ public class VideoCameraScreen extends Screen {
 					MediaCraftClientHooks.get().toggleVideoRecording(hand);
 					onClose();
 				}
-		).bounds(cx + 5, top + 124, 185, 18).build());
+		).bounds(cx + 5, top + 126, 185, 18).build());
 
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Rec Max Res: " + fmtHeight(optMaxHeight)),
@@ -863,6 +899,30 @@ public class VideoCameraScreen extends Screen {
 		ClientPlayNetworking.send(buildPayload(VideoCameraActionC2SPayload.ACTION_SWAP_AUDIO_MODULE, slot));
 	}
 
+	private void swapInternetModule() {
+		if (minecraft == null || minecraft.player == null) return;
+		ItemStack cur = VideoCameraItem.getInternetModuleStack(getCamera());
+		int curOrd = cur.getItem() instanceof InternetUpgradeModuleItem m ? m.getTier().ordinal() : -1;
+		Inventory inv = minecraft.player.getInventory();
+		int slot = -1;
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			if (inv.getItem(i).getItem() instanceof InternetUpgradeModuleItem m && m.getTier().ordinal() > curOrd) {
+				slot = i;
+				break;
+			}
+		}
+		if (slot < 0 && cur.isEmpty()) {
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				if (inv.getItem(i).getItem() instanceof InternetUpgradeModuleItem) {
+					slot = i;
+					break;
+				}
+			}
+		}
+		ClientPlayNetworking.send(buildPayload(VideoCameraActionC2SPayload.ACTION_SWAP_INTERNET_MODULE, slot));
+		statusMessage = slot >= 0 ? "Updated Video Camera Internet Module!" : "Ejected Internet Module.";
+	}
+
 	private void saveEditsToDrive() {
 		ClientPlayNetworking.send(buildPayload(VideoCameraActionC2SPayload.ACTION_SAVE_EDITS, -1));
 		statusMessage = "Saved filter & optimization settings to Flash Drive!";
@@ -988,20 +1048,16 @@ public class VideoCameraScreen extends Screen {
 			FlashDriveData fd = getDriveData();
 			Optional<VideoQualityTier> vt = VideoCameraItem.getVideoTier(cam);
 			Optional<AudioQualityTier> at = VideoCameraItem.getAudioTier(cam);
+			Optional<InternetQualityTier> nt = VideoCameraItem.getInternetTier(cam);
 
 			String usedStr = MediaCraftClientHooks.get().formatDuration(fd.totalDurationMs()) + " / 20:00";
 			gui.text(this.font,
 					drive.isEmpty() ? "Drive: [Empty]" : "Drive: " + fd.clipCount() + " clip(s) [" + usedStr + "]",
 					cx + 2, top + 32, 0xFFFFDD66);
-			gui.text(this.font,
-					vt.isPresent()
-							? "Video: " + vt.get().getDisplayName() + " (" + vt.get().formatSpec() + ")"
-							: "Video: NONE (Insert Video Module!)",
-					cx + 2, top + 78, vt.isPresent() ? 0xFF66FF88 : 0xFFFF6666);
-			gui.text(this.font, at.isPresent()
-					? "Audio: " + at.get().getDisplayName() + " (" + at.get().formatSpec() + ")"
-					: "Audio: NONE (SILENT)",
-					cx + 2, top + 102, at.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
+			String modLine = "V:" + vt.map(VideoQualityTier::getResolutionLabel).orElse("-")
+					+ " A:" + at.map(a -> a.getBitrateKbps() + "k").orElse("-")
+					+ " N:" + nt.map(InternetQualityTier::getDisplayName).orElse("-");
+			gui.text(this.font, modLine, cx - 190, top + 92, 0xFF88FFAA);
 			gui.text(this.font, "Free Optimization Caps (Recording & Photos):", cx - 190, top + 148, 0xFFBBBBDD);
 			if (!statusMessage.isEmpty()) {
 				gui.centeredText(this.font, statusMessage, cx, top + 196, 0xFFAAFFAA);

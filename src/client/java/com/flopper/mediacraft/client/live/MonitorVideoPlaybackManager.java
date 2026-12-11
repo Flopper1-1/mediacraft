@@ -132,7 +132,7 @@ public final class MonitorVideoPlaybackManager {
 					int nextIdx = Math.floorMod(fd.safeIndex() + 1, fd.clipCount());
 					ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
 							mbe.getBlockPos(), UpdateMonitorC2SPayload.ACTION_SELECT_CLIP,
-							Optional.empty(), nextIdx, true, mbe.isVideoLooping()
+							Optional.empty(), Optional.empty(), nextIdx, true, mbe.isVideoLooping()
 					));
 				}
 			} else if (mbe.isVideoLooping()) {

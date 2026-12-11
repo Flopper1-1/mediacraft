@@ -6,10 +6,12 @@ import com.flopper.mediacraft.client.audio.StreamingOpenAlPlayer;
 import com.flopper.mediacraft.client.capture.ShaderFramebufferCapture;
 import com.flopper.mediacraft.client.hud.MediaHudOverlay;
 import com.flopper.mediacraft.client.live.LiveSecurityCameraRenderer;
+import com.flopper.mediacraft.client.live.LiveStreamClientCache;
 import com.flopper.mediacraft.client.live.MonitorVideoPlaybackManager;
 import com.flopper.mediacraft.client.live.SecurityCameraRecorder;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
 import com.flopper.mediacraft.client.media.ClientMediaPrefetcher;
+import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.client.render.MonitorBlockEntityRenderer;
 import com.flopper.mediacraft.client.render.PhotoFrameEntityRenderer;
 import com.flopper.mediacraft.client.screen.JukeboxScreen;
@@ -18,15 +20,19 @@ import com.flopper.mediacraft.client.screen.PhotoCameraScreen;
 import com.flopper.mediacraft.client.screen.PhotoViewerScreen;
 import com.flopper.mediacraft.client.screen.PortableMusicPlayerScreen;
 import com.flopper.mediacraft.client.screen.SecurityCameraScreen;
+import com.flopper.mediacraft.client.screen.ServerScreen;
 import com.flopper.mediacraft.client.screen.VideoCameraScreen;
+import com.flopper.mediacraft.client.screen.WirelessAccessPointScreen;
 import com.flopper.mediacraft.core.AudioFilter;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.core.ModDataComponents;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlayerData;
 import com.flopper.mediacraft.core.ModDataComponents.PrintedPhotoData;
 import com.flopper.mediacraft.core.ModDataComponents.VideoCameraData;
 import com.flopper.mediacraft.core.VideoQualityTier;
+import com.flopper.mediacraft.network.WirelessNetworkGraph;
 import com.flopper.mediacraft.item.CustomMusicDiscItem;
 import com.flopper.mediacraft.item.FlashDriveItem;
 import com.flopper.mediacraft.item.PhotoCameraItem;
@@ -177,6 +183,8 @@ public class MediaCraftClient implements ClientModInitializer {
 			SecurityCameraRecorder.stopAll();
 			MonitorVideoPlaybackManager.clearAll();
 			LiveSecurityCameraRenderer.clear();
+			LiveStreamClientCache.clear();
+			ClientNetworkDirectory.clear();
 			ClientMediaCache.clearTextureCache();
 			ClientMediaPrefetcher.clear();
 			PENDING_PLAYBACK_CALLBACKS.clear();
@@ -255,6 +263,59 @@ public class MediaCraftClient implements ClientModInitializer {
 			@Override
 			public void openMonitorScreen(BlockPos pos) {
 				Minecraft.getInstance().gui.setScreen(new MonitorScreen(pos));
+			}
+
+			@Override
+			public void openServerScreen(BlockPos pos) {
+				Minecraft.getInstance().gui.setScreen(new ServerScreen(pos));
+			}
+
+			@Override
+			public void openWapScreen(BlockPos pos) {
+				Minecraft.getInstance().gui.setScreen(new WirelessAccessPointScreen(pos));
+			}
+
+			@Override
+			public WirelessNetworkGraph.EffectiveConnection resolveClientMonitorConnection(
+					BlockPos monPos, String monDim, Optional<InternetQualityTier> localTier,
+					Optional<UUID> serverId, UUID monDevId, BlockPos targetPos, String targetDim
+			) {
+				var mbe = Minecraft.getInstance().level != null
+						&& Minecraft.getInstance().level.getBlockEntity(monPos) instanceof com.flopper.mediacraft.block.MonitorBlockEntity m
+						? m : null;
+				if (mbe != null) {
+					return ClientNetworkDirectory.resolveMonitorConnection(mbe, targetPos, targetDim);
+				}
+				return WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
+			}
+
+			@Override
+			public WirelessNetworkGraph.EffectiveConnection inspectClientMonitorCoverage(
+					BlockPos monPos, String monDim, Optional<InternetQualityTier> localTier,
+					Optional<UUID> serverId, UUID monDevId
+			) {
+				var mbe = Minecraft.getInstance().level != null
+						&& Minecraft.getInstance().level.getBlockEntity(monPos) instanceof com.flopper.mediacraft.block.MonitorBlockEntity m
+						? m : null;
+				if (mbe != null) {
+					return ClientNetworkDirectory.inspectMonitorCoverage(mbe);
+				}
+				return WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
+			}
+
+			@Override
+			public Optional<VideoQualityTier> resolveClientServerVideoTier(ItemStack stack) {
+				return ClientNetworkDirectory.resolveForHeldItem(stack).videoTier();
+			}
+
+			@Override
+			public Optional<AudioQualityTier> resolveClientServerAudioTier(ItemStack stack) {
+				return ClientNetworkDirectory.resolveForHeldItem(stack).audioTier();
+			}
+
+			@Override
+			public Optional<InternetQualityTier> resolveClientServerInternetTier(ItemStack stack) {
+				return ClientNetworkDirectory.resolveForHeldItem(stack).internetTier();
 			}
 
 			@Override
@@ -394,6 +455,14 @@ public class MediaCraftClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(ModNetworking.ToggleJukeboxRecordS2CPayload.ID, (payload, ctx) -> {
 			ctx.client().execute(() -> handleJukeboxRecordToggle(payload.pos(), payload.writerTier()));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(ModNetworking.NetworkDirectoryS2CPayload.ID, (payload, ctx) -> {
+			ctx.client().execute(() -> ClientNetworkDirectory.applySnapshot(payload.jsonSnapshot()));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(ModNetworking.StreamLiveFrameS2CPayload.ID, (payload, ctx) -> {
+			ctx.client().execute(() -> LiveStreamClientCache.onFrame(payload));
 		});
 	}
 

@@ -4,6 +4,7 @@ import com.flopper.mediacraft.block.MonitorBlockEntity;
 import com.flopper.mediacraft.block.MonitorMultiblockHelper;
 import com.flopper.mediacraft.client.compat.IrisCompat;
 import com.flopper.mediacraft.client.live.LiveSecurityCameraRenderer;
+import com.flopper.mediacraft.client.live.LiveStreamClientCache;
 import com.flopper.mediacraft.client.live.MonitorVideoPlaybackManager;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -81,10 +82,17 @@ public class MonitorBlockEntityRenderer implements BlockEntityRenderer<MonitorBl
 			return;
 		}
 		Identifier tex = null;
-		if (mbe.getLinkedCameraPos().isPresent()) {
+		Identifier localDim = mbe.getLevel() != null ? mbe.getLevel().dimension().identifier() : null;
+		if (mbe.getLinkedVideoCameraId().isPresent() && localDim != null) {
+			tex = LiveStreamClientCache.getTexture(mbe.getControllerPos(), localDim);
+		} else if (mbe.getLinkedCameraPos().isPresent()) {
 			BlockPos camPos = mbe.getLinkedCameraPos().get();
-			if (mbe.canConnectToCamera(mbe.getLevel(), camPos)) {
-				tex = LiveSecurityCameraRenderer.getFeedTexture(camPos);
+			Identifier camDim = mbe.getLinkedCameraDim().orElse(localDim);
+			if (mbe.canConnectToCamera(mbe.getLevel(), camPos, camDim)) {
+				boolean sameDim = camDim == null || camDim.equals(localDim);
+				tex = sameDim
+						? LiveSecurityCameraRenderer.getFeedTexture(camPos)
+						: LiveStreamClientCache.getTexture(mbe.getControllerPos(), localDim);
 			}
 		} else if (mbe.isVideoPlaying()) {
 			tex = MonitorVideoPlaybackManager.getCurrentTexture(mbe);

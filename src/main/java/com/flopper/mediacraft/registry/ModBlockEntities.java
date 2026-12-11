@@ -3,6 +3,8 @@ package com.flopper.mediacraft.registry;
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.block.MonitorBlockEntity;
 import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
+import com.flopper.mediacraft.block.ServerBlockEntity;
+import com.flopper.mediacraft.block.WirelessAccessPointBlockEntity;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -19,6 +21,18 @@ public final class ModBlockEntities {
 			BuiltInRegistries.BLOCK_ENTITY_TYPE,
 			MediaCraftMod.id("monitor"),
 			FabricBlockEntityTypeBuilder.create(MonitorBlockEntity::new, ModBlocks.MONITOR).build()
+	);
+
+	public static final BlockEntityType<ServerBlockEntity> SERVER = Registry.register(
+			BuiltInRegistries.BLOCK_ENTITY_TYPE,
+			MediaCraftMod.id("server"),
+			FabricBlockEntityTypeBuilder.create(ServerBlockEntity::new, ModBlocks.SERVER).build()
+	);
+
+	public static final BlockEntityType<WirelessAccessPointBlockEntity> WIRELESS_ACCESS_POINT = Registry.register(
+			BuiltInRegistries.BLOCK_ENTITY_TYPE,
+			MediaCraftMod.id("wireless_access_point"),
+			FabricBlockEntityTypeBuilder.create(WirelessAccessPointBlockEntity::new, ModBlocks.WIRELESS_ACCESS_POINT).build()
 	);
 
 	private ModBlockEntities() {

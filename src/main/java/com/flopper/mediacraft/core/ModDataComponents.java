@@ -54,6 +54,11 @@ public final class ModDataComponents {
 	public static final StreamCodec<RegistryFriendlyByteBuf, AudioFilter> AUDIO_FILTER_STREAM_CODEC =
 			enumStreamCodec(AudioFilter.values());
 
+	public static final Codec<InternetQualityTier> INTERNET_TIER_CODEC =
+			enumCodec(InternetQualityTier.values(), InternetQualityTier::fromId, InternetQualityTier::getId);
+	public static final StreamCodec<RegistryFriendlyByteBuf, InternetQualityTier> INTERNET_TIER_STREAM_CODEC =
+			enumStreamCodec(InternetQualityTier.values());
+
 	// --- Component Records ---
 
 	public record AudioTrackEntry(
@@ -411,22 +416,34 @@ public final class ModDataComponents {
 
 	/**
 	 * Video Camera hardware modules + free optimization downscale caps.
-	 * Starts with NO Video or Audio Upgrade Module installed! Both video AND photo modes use videoModuleTier.
+	 * Starts with NO Video, Audio, or Internet Upgrade Module installed!
 	 */
 	public record VideoCameraData(
 			Optional<VideoQualityTier> videoModuleTier,
 			Optional<AudioQualityTier> audioModuleTier,
+			Optional<InternetQualityTier> internetModuleTier,
 			int optMaxHeight,
 			int optMaxFps,
 			int optAudioKbps
 	) {
 		public static final VideoCameraData DEFAULT = new VideoCameraData(
-				Optional.empty(), Optional.empty(), 0, 0, 0
+				Optional.empty(), Optional.empty(), Optional.empty(), 0, 0, 0
 		);
+
+		public VideoCameraData(
+				Optional<VideoQualityTier> videoModuleTier,
+				Optional<AudioQualityTier> audioModuleTier,
+				int optMaxHeight,
+				int optMaxFps,
+				int optAudioKbps
+		) {
+			this(videoModuleTier, audioModuleTier, Optional.empty(), optMaxHeight, optMaxFps, optAudioKbps);
+		}
 
 		public static final Codec<VideoCameraData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
 				VIDEO_TIER_CODEC.optionalFieldOf("video_module").forGetter(VideoCameraData::videoModuleTier),
 				AUDIO_TIER_CODEC.optionalFieldOf("audio_module").forGetter(VideoCameraData::audioModuleTier),
+				INTERNET_TIER_CODEC.optionalFieldOf("internet_module").forGetter(VideoCameraData::internetModuleTier),
 				Codec.INT.optionalFieldOf("opt_max_height", 0).forGetter(VideoCameraData::optMaxHeight),
 				Codec.INT.optionalFieldOf("opt_max_fps", 0).forGetter(VideoCameraData::optMaxFps),
 				Codec.INT.optionalFieldOf("opt_audio_kbps", 0).forGetter(VideoCameraData::optAudioKbps)
@@ -435,6 +452,7 @@ public final class ModDataComponents {
 		public static final StreamCodec<RegistryFriendlyByteBuf, VideoCameraData> STREAM_CODEC = StreamCodec.composite(
 				ByteBufCodecs.optional(VIDEO_TIER_STREAM_CODEC), VideoCameraData::videoModuleTier,
 				ByteBufCodecs.optional(AUDIO_TIER_STREAM_CODEC), VideoCameraData::audioModuleTier,
+				ByteBufCodecs.optional(INTERNET_TIER_STREAM_CODEC), VideoCameraData::internetModuleTier,
 				ByteBufCodecs.VAR_INT, VideoCameraData::optMaxHeight,
 				ByteBufCodecs.VAR_INT, VideoCameraData::optMaxFps,
 				ByteBufCodecs.VAR_INT, VideoCameraData::optAudioKbps,
@@ -447,6 +465,58 @@ public final class ModDataComponents {
 
 		public boolean hasAudioModule() {
 			return audioModuleTier.isPresent();
+		}
+
+		public boolean hasInternetModule() {
+			return internetModuleTier.isPresent();
+		}
+	}
+
+	/**
+	 * Persistent Server & Monitor live-streaming identity/link component on handheld devices.
+	 */
+	public record DeviceLinkData(
+			UUID deviceId,
+			Optional<UUID> linkedServerId,
+			Optional<net.minecraft.core.BlockPos> streamMonitorPos,
+			Optional<Identifier> streamMonitorDim,
+			boolean liveStreaming
+	) {
+		public static final Codec<DeviceLinkData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+				UUIDUtil.CODEC.fieldOf("device_id").forGetter(DeviceLinkData::deviceId),
+				UUIDUtil.CODEC.optionalFieldOf("linked_server_id").forGetter(DeviceLinkData::linkedServerId),
+				net.minecraft.core.BlockPos.CODEC.optionalFieldOf("stream_monitor_pos").forGetter(DeviceLinkData::streamMonitorPos),
+				Identifier.CODEC.optionalFieldOf("stream_monitor_dim").forGetter(DeviceLinkData::streamMonitorDim),
+				Codec.BOOL.optionalFieldOf("live_streaming", false).forGetter(DeviceLinkData::liveStreaming)
+		).apply(inst, DeviceLinkData::new));
+
+		public static final StreamCodec<RegistryFriendlyByteBuf, DeviceLinkData> STREAM_CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, DeviceLinkData::deviceId,
+				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), DeviceLinkData::linkedServerId,
+				ByteBufCodecs.optional(net.minecraft.core.BlockPos.STREAM_CODEC), DeviceLinkData::streamMonitorPos,
+				ByteBufCodecs.optional(Identifier.STREAM_CODEC), DeviceLinkData::streamMonitorDim,
+				ByteBufCodecs.BOOL, DeviceLinkData::liveStreaming,
+				DeviceLinkData::new
+		);
+
+		public static DeviceLinkData createNew() {
+			return new DeviceLinkData(UUID.randomUUID(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+		}
+
+		public DeviceLinkData withServer(Optional<UUID> serverId) {
+			return new DeviceLinkData(deviceId, serverId != null ? serverId : Optional.empty(),
+					streamMonitorPos, streamMonitorDim, liveStreaming);
+		}
+
+		public DeviceLinkData withStreamMonitor(Optional<net.minecraft.core.BlockPos> pos, Optional<Identifier> dim, boolean streaming) {
+			return new DeviceLinkData(deviceId, linkedServerId,
+					pos != null ? pos : Optional.empty(),
+					dim != null ? dim : Optional.empty(),
+					streaming);
+		}
+
+		public DeviceLinkData withLiveStreaming(boolean streaming) {
+			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, streaming);
 		}
 	}
 
@@ -720,6 +790,9 @@ public final class ModDataComponents {
 	);
 	public static final DataComponentType<Boolean> BODYCAM_ATTACHED = register(
 			"bodycam_attached", Codec.BOOL, ByteBufCodecs.BOOL
+	);
+	public static final DataComponentType<DeviceLinkData> DEVICE_LINK_DATA = register(
+			"device_link_data", DeviceLinkData.CODEC, DeviceLinkData.STREAM_CODEC
 	);
 
 	private static <T> DataComponentType<T> register(

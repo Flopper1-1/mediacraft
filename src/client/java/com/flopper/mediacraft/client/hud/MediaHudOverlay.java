@@ -3,8 +3,11 @@ package com.flopper.mediacraft.client.hud;
 import com.flopper.mediacraft.client.audio.SoftwareAudioMixer;
 import com.flopper.mediacraft.client.capture.ShaderFramebufferCapture;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.VideoQualityTier;
+import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -71,23 +74,29 @@ public class MediaHudOverlay implements HudElement {
 		if (held.getItem() instanceof PhotoCameraItem) {
 			Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(held);
 			drawCornerBrackets(gui, w, h, vt.isPresent() ? 0x88FFFFFF : 0x88FF5555);
+			String via = PhotoCameraItem.getLocalVideoTier(held).isEmpty() && vt.isPresent() ? " [Server]" : "";
 			String info = vt.isPresent()
 					? "PHOTO CAMERA | " + vt.get().getResolutionLabel() + " (" + vt.get().getWidth() + "x" + vt.get().getHeight()
-					+ ") [Modules: Shift+RMB] | Shaders: ON"
-					: "PHOTO CAMERA | NO VIDEO MODULE (Shift+Right-Click to insert)";
+					+ ")" + via + " [Modules: Shift+RMB] | Shaders: ON"
+					: "PHOTO CAMERA | NO VIDEO MODULE (Shift+Right-Click to insert or link Server)";
 			gui.fill(w / 2 - font.width(info) / 2 - 6, h - 52, w / 2 + font.width(info) / 2 + 6, h - 38, 0x88000000);
 			gui.centeredText(font, info, w / 2, h - 49, vt.isPresent() ? 0xFFAAFFAA : 0xFFFF6666);
 		} else if (held.getItem() instanceof VideoCameraItem) {
 			Optional<VideoQualityTier> vt = VideoCameraItem.getVideoTier(held);
 			Optional<AudioQualityTier> at = VideoCameraItem.getAudioTier(held);
-			drawCornerBrackets(gui, w, h, vt.isPresent() ? 0x8855FFFF : 0x88FF5555);
+			Optional<InternetQualityTier> nt = VideoCameraItem.getInternetTier(held);
+			DeviceLinkData link = DeviceSlotHelper.readLinkData(held);
+			boolean liveOn = link.liveStreaming() && link.streamMonitorPos().isPresent() && nt.isPresent();
+			drawCornerBrackets(gui, w, h, liveOn ? 0x8855FF88 : (vt.isPresent() ? 0x8855FFFF : 0x88FF5555));
+			String liveTag = liveOn ? " | LIVE STREAMING" : "";
 			String info = vt.isPresent()
-					? "VIDEO CAM | " + vt.get().formatSpec() + " | Audio: "
+					? "VIDEO CAM | " + vt.get().formatSpec() + " | A:"
 					+ (at.map(AudioQualityTier::formatSpec).orElse("NONE"))
-					+ " | Photo[" + vt.get().getResolutionLabel() + "]: P | Rec: V"
-					: "VIDEO CAM | NO VIDEO MODULE (Right-Click to insert Video Module)";
+					+ " | N:" + (nt.map(InternetQualityTier::getDisplayName).orElse("NONE"))
+					+ liveTag + " | P:Photo V:Rec"
+					: "VIDEO CAM | NO VIDEO MODULE (Right-Click to insert or Link Server)" + liveTag;
 			gui.fill(w / 2 - font.width(info) / 2 - 6, h - 52, w / 2 + font.width(info) / 2 + 6, h - 38, 0x88000000);
-			gui.centeredText(font, info, w / 2, h - 49, vt.isPresent() ? 0xFF88FFFF : 0xFFFF6666);
+			gui.centeredText(font, info, w / 2, h - 49, liveOn ? 0xFF66FF88 : (vt.isPresent() ? 0xFF88FFFF : 0xFFFF6666));
 		}
 	}
 

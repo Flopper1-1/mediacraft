@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 
 /**
  * Still photo camera: captures post-shader frames and prints physical PrintedPhoto items.
- * Starts with NO Video Upgrade Module installed — must insert a Video Upgrade Module to set quality.
+ * Starts with NO Video Upgrade Module installed — uses inserted Video Module or a connected Server's Video Module.
  */
 public class PhotoCameraItem extends Item {
 	public static final int SLOT_COUNT = 1;
@@ -38,12 +38,17 @@ public class PhotoCameraItem extends Item {
 		return DeviceSlotHelper.getSlot(cameraStack, SLOT_COUNT, SLOT_VIDEO_MODULE);
 	}
 
-	public static Optional<VideoQualityTier> getVideoTier(ItemStack cameraStack) {
+	public static Optional<VideoQualityTier> getLocalVideoTier(ItemStack cameraStack) {
 		ItemStack modStack = getVideoModuleStack(cameraStack);
 		if (modStack.getItem() instanceof VideoUpgradeModuleItem mod) {
 			return Optional.of(mod.getTier());
 		}
 		return getData(cameraStack).videoModuleTier();
+	}
+
+	public static Optional<VideoQualityTier> getVideoTier(ItemStack cameraStack) {
+		Optional<VideoQualityTier> local = getLocalVideoTier(cameraStack);
+		return local.isPresent() ? local : MediaCraftClientHooks.get().resolveClientServerVideoTier(cameraStack);
 	}
 
 	public static void syncDataFromSlots(ItemStack cameraStack) {
@@ -65,18 +70,15 @@ public class PhotoCameraItem extends Item {
 			return InteractionResult.SUCCESS;
 		}
 
-		Optional<VideoQualityTier> tier = getVideoTier(stack);
-		if (tier.isEmpty()) {
-			if (!level.isClientSide()) {
+		if (level.isClientSide()) {
+			Optional<VideoQualityTier> tier = getVideoTier(stack);
+			if (tier.isEmpty()) {
 				player.sendOverlayMessage(
-						Component.literal("Insert a Video Upgrade Module first! (Shift+Right-Click)")
+						Component.literal("Insert a Video Module or connect to a Server! (Shift+Right-Click)")
 								.withStyle(ChatFormatting.RED)
 				);
+				return InteractionResult.SUCCESS;
 			}
-			return InteractionResult.SUCCESS;
-		}
-
-		if (level.isClientSide()) {
 			PhotoCameraData data = getData(stack);
 			MediaCraftClientHooks.get().triggerPhotoCapture(hand, tier.get(), data.optMaxHeight());
 		}
@@ -94,10 +96,11 @@ public class PhotoCameraItem extends Item {
 		Optional<VideoQualityTier> tier = getVideoTier(stack);
 		if (tier.isPresent()) {
 			var vt = tier.get();
+			String via = getLocalVideoTier(stack).isEmpty() ? " [Server]" : "";
 			tooltip.accept(Component.literal("Video Module: " + vt.getDisplayName()
-					+ " (" + vt.getWidth() + "x" + vt.getHeight() + ")").withStyle(ChatFormatting.GREEN));
+					+ " (" + vt.getWidth() + "x" + vt.getHeight() + ")" + via).withStyle(ChatFormatting.GREEN));
 		} else {
-			tooltip.accept(Component.literal("Video Module: NONE (Insert Video Upgrade Module)")
+			tooltip.accept(Component.literal("Video Module: NONE (Insert Video Module or Link Server)")
 					.withStyle(ChatFormatting.RED));
 		}
 		PhotoCameraData data = getData(stack);
@@ -105,7 +108,7 @@ public class PhotoCameraItem extends Item {
 			tooltip.accept(Component.literal("Optimization Cap: max " + data.optMaxHeight() + "p")
 					.withStyle(ChatFormatting.YELLOW));
 		}
-		tooltip.accept(Component.literal("Right-click: Take Photo | Shift+Right-click: Modules & Optimization")
+		tooltip.accept(Component.literal("Right-click: Take Photo | Shift+Right-click: Modules & Server")
 				.withStyle(ChatFormatting.DARK_GRAY));
 	}
 }

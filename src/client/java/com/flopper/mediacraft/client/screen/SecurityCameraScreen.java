@@ -208,10 +208,23 @@ public class SecurityCameraScreen extends Screen {
 				}
 		).bounds(cx + 64, top + 174, 116, 18).build());
 
+		SecurityCameraBlockEntity curCam = getCamera();
+		String srvLabel = curCam != null
+				? ServerLinkUiHelper.describeServer(curCam.getLinkedServerId(), curCam.getDeviceId())
+				: "Server: None";
+		this.addRenderableWidget(Button.builder(Component.literal(srvLabel), b -> {
+			SecurityCameraBlockEntity c = getCamera();
+			if (c != null) {
+				statusMessage = ServerLinkUiHelper.cycleOrToggleBlock(
+						camPos, c.getLinkedServerId(), ServerLinkUiHelper.currentDimId()
+				);
+			}
+		}).bounds(cx - 180, top + 196, 220, 18).build());
+
 		this.addRenderableWidget(Button.builder(Component.literal("Save & Close"), b -> {
 			sendUpdate();
 			onClose();
-		}).bounds(cx - 55, top + 198, 110, 18).build());
+		}).bounds(cx + 46, top + 196, 134, 18).build());
 	}
 
 	private void swapDrive() {

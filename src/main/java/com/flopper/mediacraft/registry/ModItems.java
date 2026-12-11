@@ -76,6 +76,8 @@ public final class ModItems {
 
 	public static final Item SECURITY_CAMERA = registerBlockItem("security_camera", ModBlocks.SECURITY_CAMERA);
 	public static final Item MONITOR = registerBlockItem("monitor", ModBlocks.MONITOR);
+	public static final Item SERVER = registerBlockItem("server", ModBlocks.SERVER);
+	public static final Item WIRELESS_ACCESS_POINT = registerBlockItem("wireless_access_point", ModBlocks.WIRELESS_ACCESS_POINT);
 
 	// Audio Upgrade Modules
 	public static final Item AUDIO_MODULE_COPPER = registerAudioModule("audio_module_copper", AudioQualityTier.COPPER);
@@ -118,6 +120,8 @@ public final class ModItems {
 						output.accept(HEADPHONES);
 						output.accept(SECURITY_CAMERA);
 						output.accept(MONITOR);
+						output.accept(SERVER);
+						output.accept(WIRELESS_ACCESS_POINT);
 						output.accept(AUDIO_MODULE_COPPER);
 						output.accept(AUDIO_MODULE_IRON);
 						output.accept(AUDIO_MODULE_GOLD);

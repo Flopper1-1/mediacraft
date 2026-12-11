@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:global_surveillance",
+  "display": {
+    "icon": {
+      "id": "mediacraft:internet_module_diamond"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.cross_dim_stream.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.cross_dim_stream.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "streamed_cross_dim": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "streamed_cross_dim"
+    ]
+  ]
+}

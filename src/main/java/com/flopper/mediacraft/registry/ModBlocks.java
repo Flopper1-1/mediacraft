@@ -3,6 +3,8 @@ package com.flopper.mediacraft.registry;
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.block.MonitorBlock;
 import com.flopper.mediacraft.block.SecurityCameraBlock;
+import com.flopper.mediacraft.block.ServerBlock;
+import com.flopper.mediacraft.block.WirelessAccessPointBlock;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -19,6 +21,12 @@ public final class ModBlocks {
 
 	public static final Block MONITOR = register("monitor",
 			p -> new MonitorBlock(p.strength(2.0F).sound(SoundType.METAL)));
+
+	public static final Block SERVER = register("server",
+			p -> new ServerBlock(p.strength(3.0F).sound(SoundType.METAL)));
+
+	public static final Block WIRELESS_ACCESS_POINT = register("wireless_access_point",
+			p -> new WirelessAccessPointBlock(p.strength(1.5F).sound(SoundType.METAL).noOcclusion()));
 
 	private ModBlocks() {
 	}

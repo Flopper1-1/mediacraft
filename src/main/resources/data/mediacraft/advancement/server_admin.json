@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:wireless_network",
+  "display": {
+    "icon": {
+      "id": "mediacraft:server"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.server_admin.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.server_admin.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "configured_server": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "configured_server"
+    ]
+  ]
+}

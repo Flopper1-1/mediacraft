@@ -2,10 +2,18 @@ package com.flopper.mediacraft.block;
 
 import com.flopper.mediacraft.core.AdvancementHelper;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
+import com.flopper.mediacraft.core.ModDataComponents;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
+import com.flopper.mediacraft.item.VideoCameraItem;
+import com.flopper.mediacraft.network.MediaNetworkState;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -24,6 +32,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+
+import java.util.Optional;
 
 /**
  * Attachable Monitor block: placing adjacent same-facing Monitor blocks automatically merges them
@@ -136,6 +146,51 @@ public class MonitorBlock extends BaseEntityBlock {
 			}
 		}
 		return super.playerWillDestroy(level, pos, state, player);
+	}
+
+	@Override
+	protected InteractionResult useItemOn(
+			ItemStack stack,
+			BlockState state,
+			Level level,
+			BlockPos pos,
+			Player player,
+			InteractionHand hand,
+			BlockHitResult hitResult
+	) {
+		if (player.isShiftKeyDown() && stack.getItem() instanceof VideoCameraItem) {
+			if (level instanceof ServerLevel sl && player instanceof ServerPlayer sp
+					&& level.getBlockEntity(pos) instanceof MonitorBlockEntity mbe) {
+				BlockPos ctrlPos = mbe.getControllerPos();
+				if (sl.getBlockEntity(ctrlPos) instanceof MonitorBlockEntity ctrl) {
+					mbe = ctrl;
+				}
+				DeviceLinkData link = VideoCameraItem.ensureDeviceId(stack);
+				var camNet = MediaNetworkState.getServerState().inspectDeviceInternet(
+						sp.blockPosition(), sl.dimension().identifier().toString(),
+						VideoCameraItem.getLocalInternetTier(stack), link.linkedServerId(), link.deviceId()
+				);
+				var monNet = mbe.inspectInternetCoverage(sl);
+				if (camNet.effectiveTier() == null) {
+					sp.sendOverlayMessage(Component.literal("Video Camera needs an Internet Module to stream!")
+							.withStyle(ChatFormatting.RED));
+					return InteractionResult.SUCCESS;
+				}
+				if (monNet.effectiveTier() == null) {
+					sp.sendOverlayMessage(Component.literal("Monitor needs an Internet Module to receive live Video Camera streams!")
+							.withStyle(ChatFormatting.RED));
+					return InteractionResult.SUCCESS;
+				}
+				Identifier monDim = sl.dimension().identifier();
+				stack.set(ModDataComponents.DEVICE_LINK_DATA,
+						link.withStreamMonitor(Optional.of(mbe.getControllerPos()), Optional.of(monDim), true));
+				mbe.setLinkedVideoCamera(Optional.of(link.deviceId()), sp.getName().getString() + "'s Video Cam");
+				sp.sendOverlayMessage(Component.literal("Video Camera LIVE STREAMING to Monitor ("
+						+ monNet.effectiveRange() + "m max range)!").withStyle(ChatFormatting.GREEN));
+			}
+			return InteractionResult.SUCCESS;
+		}
+		return InteractionResult.TRY_WITH_EMPTY_HAND;
 	}
 
 	@Override

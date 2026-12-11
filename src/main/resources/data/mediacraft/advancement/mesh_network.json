@@ -1,0 +1,27 @@
+{
+  "parent": "mediacraft:wireless_network",
+  "display": {
+    "icon": {
+      "id": "mediacraft:wireless_access_point"
+    },
+    "title": {
+      "translate": "advancement.mediacraft.mesh_network.title"
+    },
+    "description": {
+      "translate": "advancement.mediacraft.mesh_network.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "configured_wap": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "configured_wap"
+    ]
+  ]
+}

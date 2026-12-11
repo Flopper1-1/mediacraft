@@ -1,14 +1,16 @@
 package com.flopper.mediacraft.client.screen;
 
 import com.flopper.mediacraft.block.MonitorBlockEntity;
-import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
 import com.flopper.mediacraft.client.live.LiveSecurityCameraRenderer;
+import com.flopper.mediacraft.client.live.LiveStreamClientCache;
 import com.flopper.mediacraft.client.live.MonitorVideoPlaybackManager;
-import com.flopper.mediacraft.core.InternetQualityTier;
+import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.ModDataComponents.FlashDriveData;
 import com.flopper.mediacraft.item.FlashDriveItem;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
+import com.flopper.mediacraft.network.MediaNetworkState.CameraEntry;
 import com.flopper.mediacraft.network.ModNetworking.UpdateMonitorC2SPayload;
+import com.flopper.mediacraft.network.WirelessNetworkGraph;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -27,13 +29,14 @@ import java.util.Optional;
 
 /**
  * Multi-block Monitor control screen:
- * - Swap wireless Internet Upgrade Modules (Copper 40m..Netherite 2000m) or link via Redstone when empty.
+ * - Swap wireless Internet Modules (no default Copper module), extend via WAPs, or connect via Server.
+ * - Stream same-dimension or multi-dimensional (Diamond+) Security Cameras & handheld Video Cameras live.
  * - Preserves Flash Drives & Internet Modules across size expansions/shrinks.
- * - Switch or alternate saved Flash Drive clips directly onto the monitor wall.
  */
 public class MonitorScreen extends Screen {
 	private final BlockPos controllerPos;
 	private boolean fullscreenLive = false;
+	private int camPage = 0;
 	private String statusMessage = "";
 
 	public MonitorScreen(BlockPos controllerPos) {
@@ -68,20 +71,23 @@ public class MonitorScreen extends Screen {
 		this.addRenderableWidget(Button.builder(Component.literal("Fullscreen"), b -> {
 			fullscreenLive = true;
 			init();
-		}).bounds(cx - 190, top + 108, 66, 18).build());
+		}).bounds(cx - 190, top + 98, 66, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Unlink"), b -> {
 			ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
-					controllerPos, UpdateMonitorC2SPayload.ACTION_UNLINK_CAMERA, Optional.empty(), -1, false, true
+					controllerPos, UpdateMonitorC2SPayload.ACTION_UNLINK_CAMERA, Optional.empty(), Optional.empty(), -1, false, true
 			));
-			statusMessage = "Camera unlinked.";
-		}).bounds(cx - 120, top + 108, 50, 18).build());
+			ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
+					controllerPos, UpdateMonitorC2SPayload.ACTION_UNLINK_VIDEO_CAM, Optional.empty(), Optional.empty(), -1, false, true
+			));
+			statusMessage = "Stream unlinked.";
+		}).bounds(cx - 120, top + 98, 50, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Swap Drive"), b -> swapFlashDrive())
-				.bounds(cx - 66, top + 108, 68, 18).build());
+				.bounds(cx - 66, top + 98, 68, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Swap Net Mod"), b -> swapInternetModule())
-				.bounds(cx + 6, top + 108, 76, 18).build());
+				.bounds(cx + 6, top + 98, 76, 18).build());
 
 		boolean playing = mbe != null && mbe.isVideoPlaying();
 		this.addRenderableWidget(Button.builder(
@@ -91,94 +97,131 @@ public class MonitorScreen extends Screen {
 					boolean next = cur == null || !cur.isVideoPlaying();
 					ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
 							controllerPos, UpdateMonitorC2SPayload.ACTION_SET_PLAYBACK,
-							Optional.empty(), -1, next, true
+							Optional.empty(), Optional.empty(), -1, next, true
 					));
 					b.setMessage(Component.literal(next ? "Stop" : "Play"));
 				}
-		).bounds(cx + 86, top + 108, 38, 18).build());
+		).bounds(cx + 86, top + 98, 38, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("<"), b -> cycleDriveClip(-1))
-				.bounds(cx + 128, top + 108, 28, 18).build());
+				.bounds(cx + 128, top + 98, 28, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal(">"), b -> cycleDriveClip(1))
-				.bounds(cx + 160, top + 108, 30, 18).build());
+				.bounds(cx + 160, top + 98, 30, 18).build());
 
-		// Row 2: Alternate mode & quick clip switch buttons
+		// Row 2: Alternate mode & quick clips OR Server link
 		boolean alt = mbe != null && mbe.isAlternateClips();
 		this.addRenderableWidget(Button.builder(
-				Component.literal("Alternate Clips: " + (alt ? "ON" : "OFF")),
+				Component.literal("Alternate: " + (alt ? "ON" : "OFF")),
 				b -> {
 					ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
-							controllerPos, UpdateMonitorC2SPayload.ACTION_TOGGLE_ALTERNATE, Optional.empty(), 0, false, true
+							controllerPos, UpdateMonitorC2SPayload.ACTION_TOGGLE_ALTERNATE, Optional.empty(), Optional.empty(), 0, false, true
 					));
 					boolean curAlt = getMonitor() != null && getMonitor().isAlternateClips();
-					b.setMessage(Component.literal("Alternate Clips: " + (!curAlt ? "ON" : "OFF")));
-					statusMessage = !curAlt ? "Monitor will alternate across all saved clips." : "Monitor loops selected clip.";
+					b.setMessage(Component.literal("Alternate: " + (!curAlt ? "ON" : "OFF")));
+					statusMessage = !curAlt ? "Monitor alternates across all saved clips." : "Monitor loops selected clip.";
 				}
-		).bounds(cx - 190, top + 129, 138, 18).build());
+		).bounds(cx - 190, top + 119, 96, 18).build());
+
+		String srvLabel = mbe != null
+				? ServerLinkUiHelper.describeServer(mbe.getLinkedServerId(), mbe.getDeviceId())
+				: "Server: None";
+		this.addRenderableWidget(Button.builder(Component.literal(srvLabel), b -> {
+			MonitorBlockEntity curMbe = getMonitor();
+			if (curMbe != null) {
+				statusMessage = ServerLinkUiHelper.cycleOrToggleBlock(
+						controllerPos, curMbe.getLinkedServerId(), ServerLinkUiHelper.currentDimId()
+				);
+			}
+		}).bounds(cx - 90, top + 119, 174, 18).build());
 
 		if (mbe != null && !mbe.getInsertedFlashDrive().isEmpty()) {
 			FlashDriveData fd = FlashDriveItem.getData(mbe.getInsertedFlashDrive());
-			int quick = Math.min(3, fd.clipCount());
-			for (int i = 0; i < quick; i++) {
-				int clipIdx = i;
-				String name = fd.clips().get(i).title();
-				if (name.length() > 10) name = name.substring(0, 9) + "..";
+			if (fd.clipCount() > 0) {
+				int nextIdx = (fd.safeIndex() + 1) % fd.clipCount();
 				this.addRenderableWidget(Button.builder(
-						Component.literal("#" + (i + 1) + " " + name),
-						b -> selectDriveClip(clipIdx)
-				).bounds(cx - 48 + i * 80, top + 129, 76, 18).build());
+						Component.literal("Clip " + (fd.safeIndex() + 1) + "/" + fd.clipCount()),
+						b -> selectDriveClip(nextIdx)
+				).bounds(cx + 88, top + 119, 102, 18).build());
 			}
 		}
 
-		// Nearest Security Cameras
-		List<SecurityCameraBlockEntity> cams = new ArrayList<>();
-		if (minecraft != null && minecraft.level != null) {
-			for (SecurityCameraBlockEntity c : SecurityCameraBlockEntity.getLoadedCameras()) {
-				if (c.getLevel() == minecraft.level) {
-					cams.add(c);
-				}
-			}
-		}
-		cams.sort(Comparator.comparingDouble(c -> c.getBlockPos().distSqr(controllerPos)));
+		// Cameras across all dimensions
+		String localDim = ServerLinkUiHelper.currentDimId();
+		List<CameraEntry> cams = new ArrayList<>(ClientNetworkDirectory.getAllCameras());
+		cams.sort(Comparator.comparingInt((CameraEntry c) -> localDim.equals(c.dimId) ? 0 : 1)
+				.thenComparingDouble(c -> c.pos().distSqr(controllerPos)));
 
-		int rowY = top + 172;
-		int shown = Math.min(4, cams.size());
-		for (int i = 0; i < shown; i++) {
-			SecurityCameraBlockEntity cam = cams.get(i);
-			int dist = (int) Math.round(Math.sqrt(cam.getBlockPos().distSqr(controllerPos)));
-			boolean canConn = mbe == null || (minecraft.level != null && mbe.canConnectToCamera(minecraft.level, cam.getBlockPos()));
-			String suffix = canConn
-					? " (" + dist + "m)"
-					: (mbe.getInternetTier().isPresent() ? " [Out of Range]" : " [Need Wire]");
-			String label = "Link: " + cam.getCameraName() + suffix;
+		int perPage = 4;
+		int maxPage = Math.max(0, (cams.size() - 1) / perPage);
+		camPage = Math.max(0, Math.min(maxPage, camPage));
+		int rowY = top + 162;
+		for (int i = 0; i < perPage; i++) {
+			int idx = camPage * perPage + i;
+			if (idx >= cams.size()) break;
+			CameraEntry cam = cams.get(idx);
+			Identifier camDimId = Identifier.parse(cam.dimId);
+			boolean sameDim = localDim.equals(cam.dimId);
+			String dimShort = sameDim ? "" : ("[" + camDimId.getPath().replace("the_", "") + "] ");
+			int dist = (int) Math.round(Math.sqrt(cam.pos().distSqr(controllerPos)));
+			boolean canConn = mbe == null || (minecraft != null && minecraft.level != null
+					&& mbe.canConnectToCamera(minecraft.level, cam.pos(), camDimId));
+			WirelessNetworkGraph.EffectiveConnection cov = mbe != null && minecraft != null && minecraft.level != null
+					? mbe.inspectInternetCoverage(minecraft.level) : WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
+
+			String suffix;
+			if (canConn) {
+				suffix = sameDim ? " (" + dist + "m)" : " [X-DIM]";
+			} else if (!sameDim) {
+				suffix = " [Need Diamond+]";
+			} else if (cov.effectiveTier() != null) {
+				suffix = " [Out of Range]";
+			} else {
+				suffix = " [Need Net/Wire]";
+			}
+			String label = "Cam: " + dimShort + cam.name + suffix;
 			int bx = (i % 2 == 0) ? (cx - 190) : (cx + 5);
 			int by = rowY + (i / 2) * 20;
-			BlockPos camPos = cam.getBlockPos().immutable();
+			BlockPos camPos = cam.pos();
 			this.addRenderableWidget(Button.builder(Component.literal(label), b -> {
 				MonitorBlockEntity curMbe = getMonitor();
-				if (curMbe != null && minecraft.level != null && !curMbe.canConnectToCamera(minecraft.level, camPos)) {
-					Optional<InternetQualityTier> nt = curMbe.getInternetTier();
-					statusMessage = nt.isPresent()
-							? "Out of " + nt.get().getDisplayName() + " range (" + nt.get().getMaxRangeBlocks() + "m)!"
-							: "No Internet Module: wire Monitor & Camera with Redstone!";
+				if (curMbe != null && minecraft != null && minecraft.level != null
+						&& !curMbe.canConnectToCamera(minecraft.level, camPos, camDimId)) {
+					var c = curMbe.inspectInternetCoverage(minecraft.level);
+					if (!sameDim) {
+						statusMessage = "Cross-dim streaming requires Diamond or Netherite Internet Module!";
+					} else if (c.effectiveTier() != null) {
+						statusMessage = "Out of " + c.effectiveTier().getDisplayName() + " range (" + c.effectiveRange() + "m)!";
+					} else {
+						statusMessage = "Insert/Stream an Internet Module or wire with Redstone!";
+					}
 					return;
 				}
 				ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
 						controllerPos, UpdateMonitorC2SPayload.ACTION_LINK_CAMERA,
-						Optional.of(camPos), -1, false, true
+						Optional.of(camPos), Optional.of(camDimId), -1, false, true
 				));
-				statusMessage = "Linked to " + cam.getCameraName();
+				statusMessage = "Linked to " + dimShort + cam.name;
 			}).bounds(bx, by, 185, 18).build());
 		}
 
+		this.addRenderableWidget(Button.builder(Component.literal("< Cam"), b -> {
+			camPage = Math.max(0, camPage - 1);
+			init();
+		}).bounds(cx - 190, top + 206, 68, 18).build());
+
 		this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-				.bounds(cx - 45, top + 216, 90, 18).build());
+				.bounds(cx - 45, top + 206, 90, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Cam >"), b -> {
+			camPage = Math.min(maxPage, camPage + 1);
+			init();
+		}).bounds(cx + 122, top + 206, 68, 18).build());
 	}
 
 	private void selectDriveClip(int idx) {
 		ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
-				controllerPos, UpdateMonitorC2SPayload.ACTION_SELECT_CLIP, Optional.empty(), idx, true, true
+				controllerPos, UpdateMonitorC2SPayload.ACTION_SELECT_CLIP, Optional.empty(), Optional.empty(), idx, true, true
 		));
 		statusMessage = "Selected clip #" + (idx + 1);
 	}
@@ -194,8 +237,7 @@ public class MonitorScreen extends Screen {
 			statusMessage = fd.clipCount() == 0 ? "Flash Drive is empty." : "Only 1 clip on Drive.";
 			return;
 		}
-		int nextIdx = Math.floorMod(fd.safeIndex() + delta, fd.clipCount());
-		selectDriveClip(nextIdx);
+		selectDriveClip(Math.floorMod(fd.safeIndex() + delta, fd.clipCount()));
 	}
 
 	private void swapFlashDrive() {
@@ -203,7 +245,7 @@ public class MonitorScreen extends Screen {
 		MonitorBlockEntity mbe = getMonitor();
 		if (mbe != null && !mbe.getInsertedFlashDrive().isEmpty()) {
 			ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
-					controllerPos, UpdateMonitorC2SPayload.ACTION_SWAP_DRIVE, Optional.empty(), -1, false, true
+					controllerPos, UpdateMonitorC2SPayload.ACTION_SWAP_DRIVE, Optional.empty(), Optional.empty(), -1, false, true
 			));
 			statusMessage = "Ejected Flash Drive (Audio Muted).";
 			return;
@@ -212,7 +254,7 @@ public class MonitorScreen extends Screen {
 		for (int i = 0; i < inv.getContainerSize(); i++) {
 			if (inv.getItem(i).getItem() instanceof FlashDriveItem) {
 				ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
-						controllerPos, UpdateMonitorC2SPayload.ACTION_SWAP_DRIVE, Optional.empty(), i, false, true
+						controllerPos, UpdateMonitorC2SPayload.ACTION_SWAP_DRIVE, Optional.empty(), Optional.empty(), i, false, true
 				));
 				statusMessage = "Inserted Flash Drive into Monitor.";
 				return;
@@ -247,9 +289,9 @@ public class MonitorScreen extends Screen {
 			return;
 		}
 		ClientPlayNetworking.send(new UpdateMonitorC2SPayload(
-				controllerPos, UpdateMonitorC2SPayload.ACTION_SWAP_INTERNET_MODULE, Optional.empty(), slot, false, true
+				controllerPos, UpdateMonitorC2SPayload.ACTION_SWAP_INTERNET_MODULE, Optional.empty(), Optional.empty(), slot, false, true
 		));
-		statusMessage = slot >= 0 ? "Updated Monitor Internet Module!" : "Ejected Internet Module (Redstone Mode).";
+		statusMessage = slot >= 0 ? "Updated Monitor Internet Module!" : "Ejected Internet Module (None).";
 	}
 
 	@Override
@@ -257,15 +299,34 @@ public class MonitorScreen extends Screen {
 		MonitorBlockEntity mbe = getMonitor();
 		Identifier feedTex = null;
 		String noSignalMsg = "NO SIGNAL — Link Camera or Play Drive";
-		if (mbe != null) {
-			if (mbe.getLinkedCameraPos().isPresent()) {
+		if (mbe != null && minecraft != null && minecraft.level != null) {
+			Identifier localDim = minecraft.level.dimension().identifier();
+			if (mbe.getLinkedVideoCameraId().isPresent()) {
+				feedTex = LiveStreamClientCache.getTexture(mbe.getControllerPos(), localDim);
+				if (feedTex == null) {
+					noSignalMsg = "WAITING FOR VIDEO CAM STREAM (" + mbe.getLinkedVideoCameraLabel() + ")";
+				}
+			} else if (mbe.getLinkedCameraPos().isPresent()) {
 				BlockPos camPos = mbe.getLinkedCameraPos().get();
-				if (minecraft != null && minecraft.level != null && mbe.canConnectToCamera(minecraft.level, camPos)) {
-					feedTex = LiveSecurityCameraRenderer.getFeedTexture(camPos);
+				Identifier camDim = mbe.getLinkedCameraDim().orElse(localDim);
+				if (mbe.canConnectToCamera(minecraft.level, camPos, camDim)) {
+					if (camDim.equals(localDim)) {
+						feedTex = LiveSecurityCameraRenderer.getFeedTexture(camPos);
+					} else {
+						feedTex = LiveStreamClientCache.getTexture(mbe.getControllerPos(), localDim);
+						if (feedTex == null) {
+							noSignalMsg = "LOADING CROSS-DIM FEED (Chunk Must Be Loaded)...";
+						}
+					}
 				} else {
-					noSignalMsg = mbe.getInternetTier().isPresent()
-							? "NO SIGNAL — Camera Out of Range"
-							: "NO SIGNAL — Need Redstone Link or Internet Module";
+					var cov = mbe.inspectInternetCoverage(minecraft.level);
+					if (!camDim.equals(localDim)) {
+						noSignalMsg = "NO SIGNAL — Cross-Dim Requires Diamond+ Net Module";
+					} else if (cov.effectiveTier() != null) {
+						noSignalMsg = "NO SIGNAL — Out of Range (" + cov.effectiveRange() + "m)";
+					} else {
+						noSignalMsg = "NO SIGNAL — Need Internet Module or Redstone Wire";
+					}
 				}
 			} else if (mbe.isVideoPlaying()) {
 				feedTex = MonitorVideoPlaybackManager.getCurrentTexture(mbe);
@@ -286,16 +347,17 @@ public class MonitorScreen extends Screen {
 
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
-		gui.fill(cx - 202, top - 10, cx + 202, top + 244, 0xEE14161D);
+		gui.fill(cx - 202, top - 10, cx + 202, top + 240, 0xEE14161D);
 		super.extractRenderState(gui, mouseX, mouseY, partialTick);
 
 		String sizeLabel = mbe != null
-				? "Monitor (" + mbe.getScreenWidth() + "x" + mbe.getScreenHeight() + " blocks)"
+				? "Monitor (" + mbe.getScreenWidth() + "x" + mbe.getScreenHeight() + ")"
+				+ (mbe.getLinkedVideoCameraId().isPresent() ? " [LIVE VIDEO CAM]" : "")
 				: "Monitor";
 		gui.centeredText(this.font, sizeLabel, cx, top - 3, 0xFFFFFFFF);
 
-		int vw = 174;
-		int vh = 90;
+		int vw = 160;
+		int vh = 82;
 		int vx = cx - vw / 2;
 		int vy = top + 10;
 		gui.fill(vx - 1, vy - 1, vx + vw + 1, vy + vh + 1, 0xFF000000);
@@ -305,26 +367,21 @@ public class MonitorScreen extends Screen {
 			gui.centeredText(this.font, noSignalMsg, cx, vy + vh / 2 - 4, 0xFFAAAAAA);
 		}
 
-		Optional<InternetQualityTier> netTier = mbe != null ? mbe.getInternetTier() : Optional.empty();
-		String netStr = netTier.isPresent()
-				? "Internet: " + netTier.get().getDisplayName() + " (" + netTier.get().getMaxRangeBlocks() + "m)"
-				: "Internet: None (Redstone Link Required)";
+		var cov = (mbe != null && minecraft != null && minecraft.level != null)
+				? mbe.inspectInternetCoverage(minecraft.level)
+				: WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
+		String netStr = cov.effectiveTier() != null
+				? "Net: " + cov.effectiveTier().getDisplayName() + " (" + cov.effectiveRange() + "m"
+				+ (cov.effectiveTier().supportsCrossDimension() ? " + X-Dim" : "")
+				+ (cov.hops() > 0 ? " via WAP" : "") + ")"
+				: "Net: NONE (Redstone Link Only)";
 
 		boolean hasDrive = mbe != null && !mbe.getInsertedFlashDrive().isEmpty();
-		String driveLine;
-		if (hasDrive) {
-			FlashDriveData fd = FlashDriveItem.getData(mbe.getInsertedFlashDrive());
-			driveLine = "Audio ON | Clip " + (fd.safeIndex() + 1) + "/" + fd.clipCount() + ": " + fd.title();
-		} else {
-			driveLine = "Audio Muted (No Drive) | " + netStr;
-		}
-		gui.centeredText(this.font, driveLine, cx, top + 150, hasDrive ? 0xFF66FFAA : 0xFFFFCC66);
-		if (hasDrive) {
-			gui.centeredText(this.font, netStr, cx, top + 160, 0xFF88DDFF);
-		}
+		String statusTop = hasDrive ? "Audio ON | " + netStr : "Audio Muted (No Drive) | " + netStr;
+		gui.centeredText(this.font, statusTop, cx, top + 143, cov.effectiveTier() != null ? 0xFF66EEFF : 0xFFFFCC66);
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 235, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 229, 0xFFAAFFAA);
 		}
 	}
 

@@ -3,13 +3,17 @@ package com.flopper.mediacraft.network;
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.block.MonitorBlockEntity;
 import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
+import com.flopper.mediacraft.block.ServerBlockEntity;
+import com.flopper.mediacraft.block.WirelessAccessPointBlockEntity;
 import com.flopper.mediacraft.core.AdvancementHelper;
 import com.flopper.mediacraft.core.AudioFilter;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.MediaCraftJukeboxExt;
 import com.flopper.mediacraft.core.ModDataComponents;
 import com.flopper.mediacraft.core.ModDataComponents.AudioDiscData;
 import com.flopper.mediacraft.core.ModDataComponents.AudioTrackEntry;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.FlashDriveData;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlayerData;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlaylistData;
@@ -38,12 +42,14 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,6 +58,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.JukeboxSong;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
@@ -69,6 +76,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Registers all C2S and S2C payloads and handles server-side media chunk storage & device mutations.
@@ -76,6 +84,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ModNetworking {
 	public static final int CHUNK_SIZE = 30 * 1024;
 	private static final Map<UUID, UploadAccumulator> PENDING_UPLOADS = new ConcurrentHashMap<>();
+	private static final AtomicBoolean NETWORK_SYNC_PENDING = new AtomicBoolean(false);
 
 	private static final class UploadAccumulator {
 		final byte mediaType;
@@ -320,6 +329,10 @@ public final class ModNetworking {
 		public static final byte ACTION_SET_RECORD_OPT = 7;
 		public static final byte ACTION_RENAME_DRIVE = 8;
 		public static final byte ACTION_RENAME_CLIP = 9;
+		public static final byte ACTION_SWAP_INTERNET_MODULE = 10;
+		public static final byte ACTION_LINK_NEARBY_MONITOR = 11;
+		public static final byte ACTION_UNLINK_MONITOR = 12;
+		public static final byte ACTION_TOGGLE_LIVE_STREAM = 13;
 
 		public static final Type<VideoCameraActionC2SPayload> ID = new Type<>(MediaCraftMod.id("video_camera_action"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, VideoCameraActionC2SPayload> CODEC = StreamCodec.composite(
@@ -502,6 +515,7 @@ public final class ModNetworking {
 			BlockPos controllerPos,
 			byte action,
 			Optional<BlockPos> cameraPos,
+			Optional<Identifier> cameraDim,
 			int invSlot,
 			boolean playing,
 			boolean looping
@@ -513,16 +527,147 @@ public final class ModNetworking {
 		public static final byte ACTION_SELECT_CLIP = 4;
 		public static final byte ACTION_TOGGLE_ALTERNATE = 5;
 		public static final byte ACTION_SWAP_INTERNET_MODULE = 6;
+		public static final byte ACTION_UNLINK_VIDEO_CAM = 7;
 
 		public static final Type<UpdateMonitorC2SPayload> ID = new Type<>(MediaCraftMod.id("update_monitor"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateMonitorC2SPayload> CODEC = StreamCodec.composite(
 				BlockPos.STREAM_CODEC, UpdateMonitorC2SPayload::controllerPos,
 				ByteBufCodecs.BYTE, UpdateMonitorC2SPayload::action,
 				ByteBufCodecs.optional(BlockPos.STREAM_CODEC), UpdateMonitorC2SPayload::cameraPos,
+				ByteBufCodecs.optional(Identifier.STREAM_CODEC), UpdateMonitorC2SPayload::cameraDim,
 				ByteBufCodecs.VAR_INT, UpdateMonitorC2SPayload::invSlot,
 				ByteBufCodecs.BOOL, UpdateMonitorC2SPayload::playing,
 				ByteBufCodecs.BOOL, UpdateMonitorC2SPayload::looping,
 				UpdateMonitorC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record UpdateServerC2SPayload(
+			BlockPos pos,
+			byte action,
+			int invSlot,
+			String textValue,
+			Optional<UUID> targetDeviceId
+	) implements CustomPacketPayload {
+		public static final byte ACTION_RENAME = 0;
+		public static final byte ACTION_SWAP_NET_MODULE = 1;
+		public static final byte ACTION_SWAP_VIDEO_MODULE = 2;
+		public static final byte ACTION_SWAP_AUDIO_MODULE = 3;
+		public static final byte ACTION_DISCONNECT_DEVICE = 4;
+		public static final byte ACTION_BAN_DEVICE = 5;
+		public static final byte ACTION_UNBAN_DEVICE = 6;
+
+		public static final Type<UpdateServerC2SPayload> ID = new Type<>(MediaCraftMod.id("update_server"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateServerC2SPayload> CODEC = StreamCodec.composite(
+				BlockPos.STREAM_CODEC, UpdateServerC2SPayload::pos,
+				ByteBufCodecs.BYTE, UpdateServerC2SPayload::action,
+				ByteBufCodecs.VAR_INT, UpdateServerC2SPayload::invSlot,
+				ByteBufCodecs.STRING_UTF8, UpdateServerC2SPayload::textValue,
+				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), UpdateServerC2SPayload::targetDeviceId,
+				UpdateServerC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record UpdateWapC2SPayload(BlockPos pos, int invSlot) implements CustomPacketPayload {
+		public static final Type<UpdateWapC2SPayload> ID = new Type<>(MediaCraftMod.id("update_wap"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateWapC2SPayload> CODEC = StreamCodec.composite(
+				BlockPos.STREAM_CODEC, UpdateWapC2SPayload::pos,
+				ByteBufCodecs.VAR_INT, UpdateWapC2SPayload::invSlot,
+				UpdateWapC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record LinkDeviceServerC2SPayload(
+			int handOrdinal,
+			Optional<BlockPos> blockDevicePos,
+			Optional<UUID> serverId,
+			boolean connect
+	) implements CustomPacketPayload {
+		public static final Type<LinkDeviceServerC2SPayload> ID = new Type<>(MediaCraftMod.id("link_device_server"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, LinkDeviceServerC2SPayload> CODEC = StreamCodec.composite(
+				ByteBufCodecs.VAR_INT, LinkDeviceServerC2SPayload::handOrdinal,
+				ByteBufCodecs.optional(BlockPos.STREAM_CODEC), LinkDeviceServerC2SPayload::blockDevicePos,
+				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), LinkDeviceServerC2SPayload::serverId,
+				ByteBufCodecs.BOOL, LinkDeviceServerC2SPayload::connect,
+				LinkDeviceServerC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record StreamLiveFrameC2SPayload(
+			BlockPos monitorPos,
+			Identifier monitorDim,
+			UUID sourceDeviceId,
+			boolean isSecurityCam,
+			int width,
+			int height,
+			byte[] jpegBytes
+	) implements CustomPacketPayload {
+		public static final Type<StreamLiveFrameC2SPayload> ID = new Type<>(MediaCraftMod.id("stream_live_frame_c2s"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, StreamLiveFrameC2SPayload> CODEC = StreamCodec.composite(
+				BlockPos.STREAM_CODEC, StreamLiveFrameC2SPayload::monitorPos,
+				Identifier.STREAM_CODEC, StreamLiveFrameC2SPayload::monitorDim,
+				UUIDUtil.STREAM_CODEC, StreamLiveFrameC2SPayload::sourceDeviceId,
+				ByteBufCodecs.BOOL, StreamLiveFrameC2SPayload::isSecurityCam,
+				ByteBufCodecs.VAR_INT, StreamLiveFrameC2SPayload::width,
+				ByteBufCodecs.VAR_INT, StreamLiveFrameC2SPayload::height,
+				ByteBufCodecs.BYTE_ARRAY, StreamLiveFrameC2SPayload::jpegBytes,
+				StreamLiveFrameC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record StreamLiveFrameS2CPayload(
+			BlockPos monitorPos,
+			Identifier monitorDim,
+			int width,
+			int height,
+			byte[] jpegBytes
+	) implements CustomPacketPayload {
+		public static final Type<StreamLiveFrameS2CPayload> ID = new Type<>(MediaCraftMod.id("stream_live_frame_s2c"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, StreamLiveFrameS2CPayload> CODEC = StreamCodec.composite(
+				BlockPos.STREAM_CODEC, StreamLiveFrameS2CPayload::monitorPos,
+				Identifier.STREAM_CODEC, StreamLiveFrameS2CPayload::monitorDim,
+				ByteBufCodecs.VAR_INT, StreamLiveFrameS2CPayload::width,
+				ByteBufCodecs.VAR_INT, StreamLiveFrameS2CPayload::height,
+				ByteBufCodecs.BYTE_ARRAY, StreamLiveFrameS2CPayload::jpegBytes,
+				StreamLiveFrameS2CPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record NetworkDirectoryS2CPayload(String jsonSnapshot) implements CustomPacketPayload {
+		public static final Type<NetworkDirectoryS2CPayload> ID = new Type<>(MediaCraftMod.id("network_directory"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, NetworkDirectoryS2CPayload> CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, NetworkDirectoryS2CPayload::jsonSnapshot,
+				NetworkDirectoryS2CPayload::new
 		);
 
 		@Override
@@ -546,11 +691,17 @@ public final class ModNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(JukeboxActionC2SPayload.ID, JukeboxActionC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(UpdateSecurityCameraC2SPayload.ID, UpdateSecurityCameraC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(UpdateMonitorC2SPayload.ID, UpdateMonitorC2SPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(UpdateServerC2SPayload.ID, UpdateServerC2SPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(UpdateWapC2SPayload.ID, UpdateWapC2SPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(LinkDeviceServerC2SPayload.ID, LinkDeviceServerC2SPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(StreamLiveFrameC2SPayload.ID, StreamLiveFrameC2SPayload.CODEC);
 
 		PayloadTypeRegistry.clientboundPlay().register(MediaDownloadChunkS2CPayload.ID, MediaDownloadChunkS2CPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(PortableAudioStateS2CPayload.ID, PortableAudioStateS2CPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(JukeboxAudioS2CPayload.ID, JukeboxAudioS2CPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ToggleJukeboxRecordS2CPayload.ID, ToggleJukeboxRecordS2CPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(StreamLiveFrameS2CPayload.ID, StreamLiveFrameS2CPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(NetworkDirectoryS2CPayload.ID, NetworkDirectoryS2CPayload.CODEC);
 
 		registerServerReceivers();
 	}
@@ -626,6 +777,85 @@ public final class ModNetworking {
 			ServerPlayer player = ctx.player();
 			ctx.server().execute(() -> handleUpdateMonitor(player, payload));
 		});
+
+		ServerPlayNetworking.registerGlobalReceiver(UpdateServerC2SPayload.ID, (payload, ctx) -> {
+			ServerPlayer player = ctx.player();
+			ctx.server().execute(() -> handleUpdateServer(player, payload));
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(UpdateWapC2SPayload.ID, (payload, ctx) -> {
+			ServerPlayer player = ctx.player();
+			ctx.server().execute(() -> handleUpdateWap(player, payload));
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(LinkDeviceServerC2SPayload.ID, (payload, ctx) -> {
+			ServerPlayer player = ctx.player();
+			ctx.server().execute(() -> handleLinkDeviceServer(player, payload));
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(StreamLiveFrameC2SPayload.ID, (payload, ctx) -> {
+			ServerPlayer player = ctx.player();
+			ctx.server().execute(() -> handleStreamLiveFrame(player, payload));
+		});
+	}
+
+	public static void scheduleNetworkDirectorySync() {
+		NETWORK_SYNC_PENDING.set(true);
+	}
+
+	public static void flushScheduledNetworkSync(MinecraftServer server) {
+		if (server == null || !NETWORK_SYNC_PENDING.compareAndSet(true, false)) {
+			return;
+		}
+		String snapshot = MediaNetworkState.getServerState().toSnapshotJson();
+		NetworkDirectoryS2CPayload pkt = new NetworkDirectoryS2CPayload(snapshot);
+		for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
+			ServerPlayNetworking.send(sp, pkt);
+		}
+	}
+
+	public static void sendNetworkDirectoryToPlayer(ServerPlayer player) {
+		if (player != null) {
+			ServerPlayNetworking.send(player, new NetworkDirectoryS2CPayload(
+					MediaNetworkState.getServerState().toSnapshotJson()
+			));
+		}
+	}
+
+	public static void sendLiveFrameToPlayers(
+			List<ServerPlayer> players, BlockPos monPos, Identifier monDim, int w, int h, byte[] jpegBytes
+	) {
+		StreamLiveFrameS2CPayload pkt = new StreamLiveFrameS2CPayload(monPos, monDim, w, h, jpegBytes);
+		for (ServerPlayer p : players) {
+			ServerPlayNetworking.send(p, pkt);
+		}
+	}
+
+	private static Optional<AudioQualityTier> resolveEffectiveAudioTier(ServerPlayer player, ItemStack device) {
+		Optional<AudioQualityTier> local = Optional.empty();
+		if (device.getItem() instanceof VideoCameraItem) {
+			local = VideoCameraItem.getLocalAudioTier(device);
+		} else if (device.getItem() instanceof PortableMusicPlayerItem) {
+			local = PortableMusicPlayerItem.getLocalWriterTier(device);
+		}
+		if (local.isPresent()) return local;
+		if (!(player.level() instanceof ServerLevel sl)) return Optional.empty();
+		DeviceLinkData link = DeviceSlotHelper.readLinkData(device);
+		if (link.linkedServerId().isEmpty()) return Optional.empty();
+		return MediaNetworkState.getServerState().resolveStreamedModules(
+				link.linkedServerId().get(), link.deviceId(), player.blockPosition(), sl.dimension().identifier().toString()
+		).audioTier();
+	}
+
+	private static Optional<InternetQualityTier> resolveEffectiveInternetTier(ServerPlayer player, ItemStack device) {
+		Optional<InternetQualityTier> local = VideoCameraItem.getLocalInternetTier(device);
+		if (local.isPresent()) return local;
+		if (!(player.level() instanceof ServerLevel sl)) return Optional.empty();
+		DeviceLinkData link = DeviceSlotHelper.readLinkData(device);
+		if (link.linkedServerId().isEmpty()) return Optional.empty();
+		return MediaNetworkState.getServerState().resolveStreamedModules(
+				link.linkedServerId().get(), link.deviceId(), player.blockPosition(), sl.dimension().identifier().toString()
+		).internetTier();
 	}
 
 	private static void handleUploadChunk(MinecraftServer server, MediaUploadChunkC2SPayload payload) {
@@ -1110,13 +1340,67 @@ public final class ModNetworking {
 						s -> s.getItem() instanceof AudioUpgradeModuleItem);
 				VideoCameraItem.syncDataFromSlots(camera);
 			}
+			case VideoCameraActionC2SPayload.ACTION_SWAP_INTERNET_MODULE -> {
+				swapDeviceSlot(player, camera, VideoCameraItem.SLOT_COUNT,
+						VideoCameraItem.SLOT_INTERNET_MODULE, payload.invSlot(),
+						s -> s.getItem() instanceof InternetUpgradeModuleItem);
+				VideoCameraItem.syncDataFromSlots(camera);
+			}
+			case VideoCameraActionC2SPayload.ACTION_LINK_NEARBY_MONITOR -> {
+				if (!(player.level() instanceof ServerLevel sl)) return;
+				Optional<InternetQualityTier> camNet = resolveEffectiveInternetTier(player, camera);
+				if (camNet.isEmpty()) {
+					player.sendOverlayMessage(Component.literal("Video Camera needs an Internet Module to stream!")
+							.withStyle(ChatFormatting.RED));
+					return;
+				}
+				MonitorBlockEntity nearest = findNearestMonitor(sl, player.blockPosition(), 10.0);
+				if (nearest == null) {
+					player.sendOverlayMessage(Component.literal("Stand near a Monitor (within 10 blocks) to link!")
+							.withStyle(ChatFormatting.RED));
+					return;
+				}
+				var monCov = nearest.inspectInternetCoverage(sl);
+				if (monCov.effectiveTier() == null) {
+					player.sendOverlayMessage(Component.literal("Monitor needs an Internet Module to receive live streams!")
+							.withStyle(ChatFormatting.RED));
+					return;
+				}
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withStreamMonitor(
+						Optional.of(nearest.getControllerPos()),
+						Optional.of(sl.dimension().identifier()),
+						true
+				));
+				nearest.setLinkedVideoCamera(Optional.of(link.deviceId()), player.getName().getString() + "'s Video Cam");
+				player.sendOverlayMessage(Component.literal("Video Camera linked for LIVE STREAM (" + monCov.effectiveRange() + "m)!")
+						.withStyle(ChatFormatting.GREEN));
+			}
+			case VideoCameraActionC2SPayload.ACTION_UNLINK_MONITOR -> {
+				DeviceLinkData link = DeviceSlotHelper.readLinkData(camera);
+				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withStreamMonitor(Optional.empty(), Optional.empty(), false));
+			}
+			case VideoCameraActionC2SPayload.ACTION_TOGGLE_LIVE_STREAM -> {
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+				if (link.streamMonitorPos().isEmpty()) {
+					player.sendOverlayMessage(Component.literal("Link to a nearby Monitor first!").withStyle(ChatFormatting.RED));
+					return;
+				}
+				boolean next = !link.liveStreaming();
+				if (next && resolveEffectiveInternetTier(player, camera).isEmpty()) {
+					player.sendOverlayMessage(Component.literal("Video Camera needs an Internet Module to stream!")
+							.withStyle(ChatFormatting.RED));
+					return;
+				}
+				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withLiveStreaming(next));
+			}
 			case VideoCameraActionC2SPayload.ACTION_SAVE_EDITS -> {
 				ItemStack drive = VideoCameraItem.getFlashDrive(camera);
 				if (!(drive.getItem() instanceof FlashDriveItem)) return;
 				FlashDriveData old = FlashDriveItem.getData(drive);
 				if (old.isBlank() || old.activeClip().isEmpty()) return;
 
-				Optional<AudioQualityTier> camAudio = VideoCameraItem.getAudioTier(camera);
+				Optional<AudioQualityTier> camAudio = resolveEffectiveAudioTier(player, camera);
 				int unlockedTier = camAudio.map(AudioQualityTier::getFilterTier).orElse(0);
 				VideoClipEntry clip = old.activeClip().get();
 				VideoFilter nextVf = payload.videoFilter().getRequiredTier() <= unlockedTier
@@ -1164,7 +1448,7 @@ public final class ModNetworking {
 			case VideoCameraActionC2SPayload.ACTION_SET_RECORD_OPT -> {
 				VideoCameraData cur = VideoCameraItem.getData(camera);
 				camera.set(ModDataComponents.VIDEO_CAMERA_DATA, new VideoCameraData(
-						cur.videoModuleTier(), cur.audioModuleTier(),
+						cur.videoModuleTier(), cur.audioModuleTier(), cur.internetModuleTier(),
 						Math.max(0, payload.previewMaxHeight()),
 						Math.max(0, payload.previewMaxFps()),
 						Math.max(0, payload.previewMaxAudioKbps())
@@ -1299,24 +1583,35 @@ public final class ModNetworking {
 			case UpdateMonitorC2SPayload.ACTION_LINK_CAMERA -> {
 				if (payload.cameraPos().isPresent()) {
 					BlockPos camPos = payload.cameraPos().get();
-					if (!mbe.canConnectToCamera(sl, camPos)) {
-						var tierOpt = mbe.getInternetTier();
-						Component err = tierOpt.isPresent()
-								? Component.literal("Camera out of " + tierOpt.get().getDisplayName()
-								+ " Internet range (max " + tierOpt.get().getMaxRangeBlocks() + "m)!")
-								.withStyle(ChatFormatting.RED)
-								: Component.literal("No Internet Module: connect Monitor & Camera with Redstone wire!")
-								.withStyle(ChatFormatting.RED);
+					Identifier camDim = payload.cameraDim().orElse(sl.dimension().identifier());
+					if (!mbe.canConnectToCamera(sl, camPos, camDim)) {
+						var cov = mbe.inspectInternetCoverage(sl);
+						boolean crossDim = !camDim.equals(sl.dimension().identifier());
+						Component err;
+						if (crossDim) {
+							err = Component.literal("Multi-dimensional streaming requires a Diamond or Netherite Internet Module!")
+									.withStyle(ChatFormatting.RED);
+						} else if (cov.effectiveTier() != null) {
+							err = Component.literal("Camera out of " + cov.effectiveTier().getDisplayName()
+									+ " Internet range (max " + cov.effectiveRange() + "m)!").withStyle(ChatFormatting.RED);
+						} else {
+							err = Component.literal("No Internet Module: wire with Redstone or insert/connect an Internet Module!")
+									.withStyle(ChatFormatting.RED);
+						}
 						player.sendOverlayMessage(err);
 						return;
 					}
-				}
-				mbe.setLinkedCameraPos(payload.cameraPos());
-				if (payload.cameraPos().isPresent()) {
+					mbe.setLinkedCamera(payload.cameraPos(), Optional.of(camDim));
 					AdvancementHelper.grant(player, "big_brother");
+					if (!camDim.equals(sl.dimension().identifier())) {
+						AdvancementHelper.grant(player, "cross_dim_stream");
+					}
+				} else {
+					mbe.setLinkedCamera(Optional.empty(), Optional.empty());
 				}
 			}
-			case UpdateMonitorC2SPayload.ACTION_UNLINK_CAMERA -> mbe.setLinkedCameraPos(Optional.empty());
+			case UpdateMonitorC2SPayload.ACTION_UNLINK_CAMERA -> mbe.setLinkedCamera(Optional.empty(), Optional.empty());
+			case UpdateMonitorC2SPayload.ACTION_UNLINK_VIDEO_CAM -> mbe.setLinkedVideoCamera(Optional.empty(), "");
 			case UpdateMonitorC2SPayload.ACTION_SWAP_DRIVE -> {
 				ItemStack cur = mbe.getInsertedFlashDrive();
 				Inventory inv = player.getInventory();
@@ -1474,6 +1769,300 @@ public final class ModNetworking {
 			}
 		}
 		return Optional.ofNullable(best);
+	}
+
+	private static MonitorBlockEntity findNearestMonitor(ServerLevel sl, BlockPos origin, double maxDist) {
+		double bestSq = maxDist * maxDist;
+		MonitorBlockEntity best = null;
+		for (MonitorBlockEntity m : MonitorBlockEntity.getLoadedMonitors()) {
+			if (m.getLevel() != sl || !m.isController()) continue;
+			double d = m.getBlockPos().distSqr(origin);
+			if (d <= bestSq) {
+				bestSq = d;
+				best = m;
+			}
+		}
+		return best;
+	}
+
+	private static void handleUpdateServer(ServerPlayer player, UpdateServerC2SPayload payload) {
+		if (!(player.level() instanceof ServerLevel sl)) return;
+		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
+		if (!(sl.getBlockEntity(payload.pos()) instanceof ServerBlockEntity sbe)) return;
+		sbe.pushToServerRegistry();
+
+		Inventory inv = player.getInventory();
+		switch (payload.action()) {
+			case UpdateServerC2SPayload.ACTION_RENAME -> {
+				sbe.renameServer(payload.textValue());
+				player.sendOverlayMessage(Component.literal("Renamed Server: " + sbe.getServerName())
+						.withStyle(ChatFormatting.GREEN));
+			}
+			case UpdateServerC2SPayload.ACTION_SWAP_NET_MODULE -> {
+				ItemStack cur = sbe.getNetworkModule();
+				int slot = payload.invSlot();
+				if (slot >= 0 && slot < inv.getContainerSize()) {
+					ItemStack cand = inv.getItem(slot);
+					if (cand.getItem() instanceof InternetUpgradeModuleItem mod) {
+						ItemStack inserted = cand.split(1);
+						if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
+						sbe.setNetworkModule(inserted, displaced -> {
+							if (!inv.add(displaced)) dropItemAtPlayer(player, displaced);
+						});
+						AdvancementHelper.grant(player, "server_admin");
+						player.inventoryMenu.broadcastChanges();
+						player.sendOverlayMessage(Component.literal("Server Network Module: " + mod.getTier().getDisplayName()
+								+ " (Max " + mod.getTier().getMaxServerDevices() + " devices)").withStyle(ChatFormatting.AQUA));
+						return;
+					}
+				}
+				if (!cur.isEmpty()) {
+					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
+					sbe.setNetworkModule(ItemStack.EMPTY, displaced -> {
+						if (!inv.add(displaced)) dropItemAtPlayer(player, displaced);
+					});
+					player.inventoryMenu.broadcastChanges();
+				}
+			}
+			case UpdateServerC2SPayload.ACTION_SWAP_VIDEO_MODULE -> {
+				var netTier = sbe.getNetworkTier();
+				if (netTier.isEmpty()) {
+					player.sendOverlayMessage(Component.literal("Insert a Server Network Module first!").withStyle(ChatFormatting.RED));
+					return;
+				}
+				ItemStack cur = sbe.getVideoModule();
+				int slot = payload.invSlot();
+				if (slot >= 0 && slot < inv.getContainerSize()) {
+					ItemStack cand = inv.getItem(slot);
+					if (cand.getItem() instanceof VideoUpgradeModuleItem vm) {
+						if (!netTier.get().matchesVideoTier(vm.getTier())) {
+							player.sendOverlayMessage(Component.literal("Video Module must match Server tier ("
+									+ netTier.get().getDisplayName() + ")!").withStyle(ChatFormatting.RED));
+							return;
+						}
+						ItemStack inserted = cand.split(1);
+						if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
+						sbe.setVideoModule(inserted);
+						player.inventoryMenu.broadcastChanges();
+						return;
+					}
+				}
+				if (!cur.isEmpty()) {
+					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
+					sbe.setVideoModule(ItemStack.EMPTY);
+					player.inventoryMenu.broadcastChanges();
+				}
+			}
+			case UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE -> {
+				var netTier = sbe.getNetworkTier();
+				if (netTier.isEmpty()) {
+					player.sendOverlayMessage(Component.literal("Insert a Server Network Module first!").withStyle(ChatFormatting.RED));
+					return;
+				}
+				ItemStack cur = sbe.getAudioModule();
+				int slot = payload.invSlot();
+				if (slot >= 0 && slot < inv.getContainerSize()) {
+					ItemStack cand = inv.getItem(slot);
+					if (cand.getItem() instanceof AudioUpgradeModuleItem am) {
+						if (!netTier.get().matchesAudioTier(am.getTier())) {
+							player.sendOverlayMessage(Component.literal("Audio Module must match Server tier ("
+									+ netTier.get().getDisplayName() + ")!").withStyle(ChatFormatting.RED));
+							return;
+						}
+						ItemStack inserted = cand.split(1);
+						if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
+						sbe.setAudioModule(inserted);
+						player.inventoryMenu.broadcastChanges();
+						return;
+					}
+				}
+				if (!cur.isEmpty()) {
+					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
+					sbe.setAudioModule(ItemStack.EMPTY);
+					player.inventoryMenu.broadcastChanges();
+				}
+			}
+			case UpdateServerC2SPayload.ACTION_DISCONNECT_DEVICE ->
+					payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().disconnectDevice(sbe.getServerId(), id));
+			case UpdateServerC2SPayload.ACTION_BAN_DEVICE ->
+					payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().banDevice(sbe.getServerId(), id, payload.textValue()));
+			case UpdateServerC2SPayload.ACTION_UNBAN_DEVICE ->
+					payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().unbanDevice(sbe.getServerId(), id));
+		}
+	}
+
+	private static void handleUpdateWap(ServerPlayer player, UpdateWapC2SPayload payload) {
+		if (!(player.level() instanceof ServerLevel sl)) return;
+		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
+		if (!(sl.getBlockEntity(payload.pos()) instanceof WirelessAccessPointBlockEntity wbe)) return;
+
+		ItemStack cur = wbe.getInsertedInternetModule();
+		Inventory inv = player.getInventory();
+		int slot = payload.invSlot();
+		if (slot >= 0 && slot < inv.getContainerSize()) {
+			ItemStack cand = inv.getItem(slot);
+			if (cand.getItem() instanceof InternetUpgradeModuleItem mod) {
+				ItemStack inserted = cand.split(1);
+				if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
+				wbe.setInsertedInternetModule(inserted);
+				player.inventoryMenu.broadcastChanges();
+				AdvancementHelper.grant(player, "mesh_network");
+				player.sendOverlayMessage(Component.literal("WAP Internet Module: " + mod.getTier().getDisplayName())
+						.withStyle(ChatFormatting.AQUA));
+				return;
+			}
+		}
+		if (!cur.isEmpty()) {
+			if (!inv.add(cur)) dropItemAtPlayer(player, cur);
+			wbe.setInsertedInternetModule(ItemStack.EMPTY);
+			player.inventoryMenu.broadcastChanges();
+		}
+	}
+
+	private static void handleLinkDeviceServer(ServerPlayer player, LinkDeviceServerC2SPayload payload) {
+		if (!(player.level() instanceof ServerLevel sl)) return;
+		String dimId = sl.dimension().identifier().toString();
+		MediaNetworkState net = MediaNetworkState.getServerState();
+
+		if (payload.blockDevicePos().isPresent()) {
+			BlockPos bPos = payload.blockDevicePos().get();
+			if (player.position().distanceToSqr(Vec3.atCenterOf(bPos)) > 144.0) return;
+			var be = sl.getBlockEntity(bPos);
+			if (be instanceof MonitorBlockEntity rawMbe) {
+				MonitorBlockEntity mbe = (rawMbe.getControllerPos() != null && !rawMbe.getControllerPos().equals(bPos)
+						&& sl.getBlockEntity(rawMbe.getControllerPos()) instanceof MonitorBlockEntity realCtrl)
+						? realCtrl : rawMbe;
+				UUID monId = mbe.getDeviceId();
+				if (!payload.connect() || payload.serverId().isEmpty()) {
+					mbe.getLinkedServerId().ifPresent(srv -> net.disconnectDevice(srv, monId));
+					mbe.setLinkedServerId(Optional.empty());
+					player.sendOverlayMessage(Component.literal("Monitor disconnected from Server.").withStyle(ChatFormatting.YELLOW));
+					return;
+				}
+				UUID srvId = payload.serverId().get();
+				var res = net.connectDevice(srvId, monId,
+						"Monitor (" + mbe.getScreenWidth() + "x" + mbe.getScreenHeight() + ")",
+						"Monitor", player.getName().getString(), mbe.getControllerPos(), dimId);
+				if (res.ok()) {
+					mbe.getLinkedServerId().filter(old -> !old.equals(srvId))
+							.ifPresent(old -> net.disconnectDevice(old, monId));
+					mbe.setLinkedServerId(Optional.of(srvId));
+					player.sendOverlayMessage(Component.literal("Monitor " + res.message()).withStyle(ChatFormatting.GREEN));
+				} else {
+					player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+				}
+			} else if (be instanceof SecurityCameraBlockEntity cam) {
+				if (!payload.connect() || payload.serverId().isEmpty()) {
+					cam.getLinkedServerId().ifPresent(srv -> net.disconnectDevice(srv, cam.getDeviceId()));
+					cam.setLinkedServerId(Optional.empty());
+					return;
+				}
+				UUID srvId = payload.serverId().get();
+				var res = net.connectDevice(srvId, cam.getDeviceId(),
+						cam.getCameraName(), "Security Camera", player.getName().getString(), bPos, dimId);
+				if (res.ok()) {
+					cam.getLinkedServerId().filter(old -> !old.equals(srvId))
+							.ifPresent(old -> net.disconnectDevice(old, cam.getDeviceId()));
+					cam.setLinkedServerId(Optional.of(srvId));
+					player.sendOverlayMessage(Component.literal("Camera " + res.message()).withStyle(ChatFormatting.GREEN));
+				} else {
+					player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+				}
+			}
+			return;
+		}
+
+		InteractionHand hand = payload.handOrdinal() == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+		ItemStack stack = player.getItemInHand(hand);
+		if (stack.isEmpty()) return;
+		DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(stack);
+		if (!payload.connect() || payload.serverId().isEmpty()) {
+			link.linkedServerId().ifPresent(srv -> net.disconnectDevice(srv, link.deviceId()));
+			stack.set(ModDataComponents.DEVICE_LINK_DATA, link.withServer(Optional.empty()));
+			player.inventoryMenu.broadcastChanges();
+			player.sendOverlayMessage(Component.literal("Disconnected device from Server.").withStyle(ChatFormatting.YELLOW));
+			return;
+		}
+		String devType = switch (stack.getItem()) {
+			case VideoCameraItem ignored -> "Video Camera";
+			case PhotoCameraItem ignored -> "Photo Camera";
+			case PortableMusicPlayerItem ignored -> "Music Player";
+			default -> "Device";
+		};
+		UUID srvId = payload.serverId().get();
+		var res = net.connectDevice(srvId, link.deviceId(),
+				stack.getHoverName().getString() + " (" + player.getName().getString() + ")",
+				devType, player.getName().getString(), player.blockPosition(), dimId);
+		if (res.ok()) {
+			link.linkedServerId().filter(old -> !old.equals(srvId))
+					.ifPresent(old -> net.disconnectDevice(old, link.deviceId()));
+			stack.set(ModDataComponents.DEVICE_LINK_DATA, link.withServer(Optional.of(srvId)));
+			player.inventoryMenu.broadcastChanges();
+			player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN));
+		} else {
+			player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+		}
+	}
+
+	private static void handleStreamLiveFrame(ServerPlayer sender, StreamLiveFrameC2SPayload payload) {
+		if (!(sender.level() instanceof ServerLevel senderLevel) || payload.jpegBytes().length == 0
+				|| payload.jpegBytes().length > 120_000) {
+			return;
+		}
+		ResourceKey<Level> monKey = ResourceKey.create(Registries.DIMENSION, payload.monitorDim());
+		ServerLevel monLevel = senderLevel.getServer().getLevel(monKey);
+		if (monLevel == null || !monLevel.isLoaded(payload.monitorPos())) {
+			return;
+		}
+		if (!(monLevel.getBlockEntity(payload.monitorPos()) instanceof MonitorBlockEntity mbe)) {
+			return;
+		}
+		String monDimStr = payload.monitorDim().toString();
+		String senderDimStr = senderLevel.dimension().identifier().toString();
+
+		if (payload.isSecurityCam()) {
+			if (mbe.getLinkedCameraPos().isEmpty()) return;
+			BlockPos camPos = mbe.getLinkedCameraPos().get();
+			var reach = MediaNetworkState.getServerState().canMonitorReachTarget(
+					mbe.getControllerPos(), monDimStr, mbe.getLocalInternetTier(),
+					mbe.getLinkedServerId(), mbe.getDeviceId(), camPos, senderDimStr
+			);
+			if (!reach.connected()) return;
+			ServerCrossDimCameraRenderer.noteClientRelay(payload.monitorPos(), monDimStr);
+		} else {
+			if (mbe.getLinkedVideoCameraId().isEmpty()
+					|| !mbe.getLinkedVideoCameraId().get().equals(payload.sourceDeviceId())) {
+				return;
+			}
+			// Verify the player carries the matching Video Camera with an effective Internet Module
+			boolean hasCamNet = false;
+			Inventory inv = sender.getInventory();
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				ItemStack st = inv.getItem(i);
+				if (st.getItem() instanceof VideoCameraItem) {
+					DeviceLinkData ld = DeviceSlotHelper.readLinkData(st);
+					if (ld.deviceId().equals(payload.sourceDeviceId()) && ld.liveStreaming()
+							&& resolveEffectiveInternetTier(sender, st).isPresent()) {
+						hasCamNet = true;
+						break;
+					}
+				}
+			}
+			if (!hasCamNet) return;
+
+			var reach = MediaNetworkState.getServerState().canMonitorReachTarget(
+					mbe.getControllerPos(), monDimStr, mbe.getLocalInternetTier(),
+					mbe.getLinkedServerId(), mbe.getDeviceId(), sender.blockPosition(), senderDimStr
+			);
+			if (!reach.connected()) return;
+		}
+
+		List<ServerPlayer> viewers = PlayerLookup.around(monLevel, Vec3.atCenterOf(payload.monitorPos()), 64.0)
+				.stream().toList();
+		if (!viewers.isEmpty()) {
+			sendLiveFrameToPlayers(viewers, payload.monitorPos(), payload.monitorDim(),
+					payload.width(), payload.height(), payload.jpegBytes());
+		}
 	}
 
 	private static void dropItemAtPlayer(ServerPlayer player, ItemStack stack) {

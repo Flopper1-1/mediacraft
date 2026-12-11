@@ -7,11 +7,13 @@ import com.flopper.mediacraft.core.AudioFilter;
 import com.flopper.mediacraft.core.AudioQualityTier;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.core.ModDataComponents.AudioDiscData;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlayerData;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlaylistData;
 import com.flopper.mediacraft.core.ModDataComponents.PlaylistEntry;
 import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
 import com.flopper.mediacraft.item.CustomMusicDiscItem;
+import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PortableMusicPlayerItem;
 import com.flopper.mediacraft.media.AudioFileImporter;
 import com.flopper.mediacraft.media.MediaStorageManager;
@@ -242,7 +244,7 @@ public class PortableMusicPlayerScreen extends Screen {
 				b -> toggleLiveRecording(b)
 		).bounds(cx - 190, top + 130, 380, 18).build());
 
-		// Audio File Import (.wav, .ogg, .mp3)
+		// Audio File Import (.wav, .ogg, .mp3) + Server Link row
 		this.importPathBox = new EditBox(this.font, cx - 190, top + 164, 232, 18, Component.literal("Audio File Path"));
 		this.importPathBox.setMaxLength(512);
 		this.importPathBox.setHint(Component.literal("Path to .wav, .ogg, or .mp3..."));
@@ -253,6 +255,20 @@ public class PortableMusicPlayerScreen extends Screen {
 
 		this.addRenderableWidget(Button.builder(Component.literal("Burn Track"), b -> importAudioToDisk())
 				.bounds(cx + 108, top + 164, 82, 18).build());
+
+		DeviceLinkData link = DeviceSlotHelper.readLinkData(device);
+		this.addRenderableWidget(Button.builder(
+				Component.literal(ServerLinkUiHelper.describeServer(link.linkedServerId(), link.deviceId())),
+				b -> {
+					if (minecraft != null && minecraft.player != null) {
+						statusMessage = ServerLinkUiHelper.cycleOrToggleHandheld(
+								hand.ordinal(), link.linkedServerId(),
+								minecraft.player.blockPosition(), ServerLinkUiHelper.currentDimId()
+						);
+						init();
+					}
+				}
+		).bounds(cx - 190, top + 188, 380, 18).build());
 	}
 
 	private void initPlaylistTab(int cx, int top, MusicPlayerData data, MusicPlaylistData playlist) {
@@ -574,8 +590,9 @@ public class PortableMusicPlayerScreen extends Screen {
 			discText = "Disc: " + disc.getHoverName().getString();
 		}
 		gui.text(this.font, discText, cx - 190, top + 24, 0xFFFFDD66);
+		String via = PortableMusicPlayerItem.getLocalWriterTier(device).isEmpty() && writerTier.isPresent() ? " [Srv]" : "";
 		String modText = writerTier.isPresent()
-				? "Writer: " + writerTier.get().getDisplayName() + " (" + writerTier.get().formatSpec() + ")"
+				? "Writer: " + writerTier.get().getDisplayName() + " (" + writerTier.get().formatSpec() + ")" + via
 				: "Writer: NONE (Insert Audio Module!)";
 		gui.text(this.font, modText, cx + 6, top + 24, writerTier.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
 
@@ -588,7 +605,7 @@ public class PortableMusicPlayerScreen extends Screen {
 			gui.fill(cx - 60, top + 153, cx - 60 + vuW, top + 159, 0xFF55FF55);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 195, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 211, 0xFFAAFFAA);
 		}
 	}
 

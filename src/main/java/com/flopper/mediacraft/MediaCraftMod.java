@@ -3,16 +3,21 @@ package com.flopper.mediacraft;
 import com.flopper.mediacraft.core.AdvancementHelper;
 import com.flopper.mediacraft.core.BodycamHelper;
 import com.flopper.mediacraft.core.ModDataComponents;
+import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.network.ModNetworking;
+import com.flopper.mediacraft.network.ServerCrossDimCameraRenderer;
 import com.flopper.mediacraft.recipe.BodycamSmithingRecipe;
 import com.flopper.mediacraft.registry.ModBlockEntities;
 import com.flopper.mediacraft.registry.ModBlocks;
 import com.flopper.mediacraft.registry.ModEntities;
 import com.flopper.mediacraft.registry.ModItems;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,7 +36,28 @@ public class MediaCraftMod implements ModInitializer {
 		BodycamSmithingRecipe.initialize();
 		ModNetworking.initialize();
 
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			MediaNetworkState state = MediaNetworkState.getServerState();
+			state.loadForWorld(server.getWorldPath(LevelResource.ROOT));
+			state.setOnChangeCallback(() -> ModNetworking.scheduleNetworkDirectorySync());
+			ModNetworking.scheduleNetworkDirectorySync();
+		});
+
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			MediaNetworkState state = MediaNetworkState.getServerState();
+			state.setOnChangeCallback(null);
+			state.saveToDisk();
+			state.clearMemory();
+			ServerCrossDimCameraRenderer.clear();
+		});
+
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+				ModNetworking.sendNetworkDirectoryToPlayer(handler.player));
+
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			ModNetworking.flushScheduledNetworkSync(server);
+			ServerCrossDimCameraRenderer.tick(server);
+
 			if (++advancementTickCounter < 40) {
 				return;
 			}

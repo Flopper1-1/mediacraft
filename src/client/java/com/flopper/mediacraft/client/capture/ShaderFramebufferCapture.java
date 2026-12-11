@@ -3,14 +3,18 @@ package com.flopper.mediacraft.client.capture;
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.client.audio.SoftwareAudioMixer;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
+import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.AudioQualityTier;
 import com.flopper.mediacraft.core.BodycamHelper;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.VideoQualityTier;
+import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import com.flopper.mediacraft.media.McavAsyncWriter;
 import com.flopper.mediacraft.media.McavContainer;
 import com.flopper.mediacraft.media.MediaStorageManager;
 import com.flopper.mediacraft.network.ModNetworking;
+import com.flopper.mediacraft.network.ServerCrossDimCameraRenderer;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -18,8 +22,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;
@@ -56,10 +63,56 @@ public final class ShaderFramebufferCapture {
 	private volatile McavAsyncWriter videoWriter = null;
 	private volatile long videoStartMs = 0L;
 	private volatile long lastVideoFrameNanos = 0L;
+	private volatile long lastLiveStreamNanos = 0L;
 	private volatile boolean lastFrameDark = false;
 	private volatile boolean lastFrameBodycam = false;
 
+	private record LiveStreamTarget(UUID cameraId, BlockPos monPos, Identifier monDim) {
+	}
+
 	private ShaderFramebufferCapture() {
+	}
+
+	private static LiveStreamTarget findActiveLiveStreamTarget(Minecraft mc) {
+		if (mc.player == null) return null;
+		Inventory inv = mc.player.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack s = inv.getItem(i);
+			if (!(s.getItem() instanceof VideoCameraItem)) continue;
+			DeviceLinkData link = DeviceSlotHelper.readLinkData(s);
+			if (!link.liveStreaming() || link.streamMonitorPos().isEmpty() || link.streamMonitorDim().isEmpty()) {
+				continue;
+			}
+			BlockPos monPos = link.streamMonitorPos().get();
+			Identifier monDim = link.streamMonitorDim().get();
+			if (ClientNetworkDirectory.canStreamToMonitor(s, monPos, monDim.toString())) {
+				return new LiveStreamTarget(link.deviceId(), monPos, monDim);
+			}
+		}
+		return null;
+	}
+
+	private static void dispatchLiveStreamFrame(LiveStreamTarget target, int[] argb, int srcW, int srcH) {
+		int[] scaled = McavContainer.scaleArgbBilinear(argb, srcW, srcH,
+				ServerCrossDimCameraRenderer.W, ServerCrossDimCameraRenderer.H);
+		Thread t = new Thread(() -> {
+			byte[] jpeg = ServerCrossDimCameraRenderer.encodeJpeg(
+					scaled, ServerCrossDimCameraRenderer.W, ServerCrossDimCameraRenderer.H, 0.62f
+			);
+			if (jpeg != null && jpeg.length > 0) {
+				Minecraft mc = Minecraft.getInstance();
+				mc.execute(() -> {
+					if (mc.getConnection() != null) {
+						ClientPlayNetworking.send(new ModNetworking.StreamLiveFrameC2SPayload(
+								target.monPos(), target.monDim(), target.cameraId(), false,
+								ServerCrossDimCameraRenderer.W, ServerCrossDimCameraRenderer.H, jpeg
+						));
+					}
+				});
+			}
+		}, "MediaCraft-LiveStream");
+		t.setDaemon(true);
+		t.start();
 	}
 
 	public static ShaderFramebufferCapture getInstance() {
@@ -251,54 +304,85 @@ public final class ShaderFramebufferCapture {
 			return;
 		}
 
+		long now = System.nanoTime();
+		boolean holdingCam = (mc.player.getMainHandItem().getItem() instanceof VideoCameraItem)
+				|| (mc.player.getOffhandItem().getItem() instanceof VideoCameraItem);
+		boolean bodycamActive = BodycamHelper.hasBodycamEquipped(mc.player);
+
+		LiveStreamTarget liveTarget = null;
+		boolean liveDue = false;
+		if ((now - lastLiveStreamNanos) >= 150_000_000L) {
+			liveTarget = findActiveLiveStreamTarget(mc);
+			if (liveTarget != null) {
+				liveDue = true;
+			}
+		}
+
+		boolean recDue = false;
+		long recElapsedMs = 0L;
 		if (videoRecording && videoWriter != null) {
-			long elapsedMs = System.currentTimeMillis() - videoStartMs;
-			if (elapsedMs >= this.maxVideoDurationMs) {
+			recElapsedMs = System.currentTimeMillis() - videoStartMs;
+			if (recElapsedMs >= this.maxVideoDurationMs) {
 				stopVideoRecording();
-				return;
-			}
-
-			int effectiveFps = (optMaxFps > 0 && optMaxFps < videoTier.getFps()) ? optMaxFps : videoTier.getFps();
-			long interval = 1_000_000_000L / Math.max(1, effectiveFps);
-			long now = System.nanoTime();
-			if (now - lastVideoFrameNanos < interval) {
-				return;
-			}
-
-			boolean holdingCam = (mc.player.getMainHandItem().getItem() instanceof VideoCameraItem)
-					|| (mc.player.getOffhandItem().getItem() instanceof VideoCameraItem);
-			boolean bodycamActive = BodycamHelper.hasBodycamEquipped(mc.player);
-			this.lastFrameBodycam = !holdingCam && bodycamActive;
-
-			if (!holdingCam && !bodycamActive) {
-				lastVideoFrameNanos = now;
-				this.lastFrameDark = true;
-				videoWriter.submitDarkFrame(elapsedMs);
-				return;
-			}
-
-			this.lastFrameDark = false;
-			if (readbackInFlight.compareAndSet(false, true)) {
-				lastVideoFrameNanos = now;
-				McavAsyncWriter targetWriter = videoWriter;
-				try {
-					Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), img -> {
-						try {
-							if (targetWriter != null && videoRecording) {
-								int srcW = img.getWidth();
-								int srcH = img.getHeight();
-								int[] argb = img.getPixels();
-								targetWriter.submitFrame(argb, srcW, srcH, elapsedMs);
-							}
-						} finally {
-							img.close();
-							readbackInFlight.set(false);
-						}
-					});
-				} catch (Throwable t) {
-					readbackInFlight.set(false);
-					MediaCraftMod.LOGGER.error("Video frame readback failed", t);
+			} else {
+				int effectiveFps = (optMaxFps > 0 && optMaxFps < videoTier.getFps()) ? optMaxFps : videoTier.getFps();
+				long interval = 1_000_000_000L / Math.max(1, effectiveFps);
+				if ((now - lastVideoFrameNanos) >= interval) {
+					recDue = true;
 				}
+			}
+		}
+
+		if (!recDue && !liveDue) {
+			return;
+		}
+
+		boolean darkLens = !holdingCam && !bodycamActive;
+		if (recDue) {
+			this.lastFrameBodycam = !holdingCam && bodycamActive;
+			this.lastFrameDark = darkLens;
+		}
+		if (darkLens) {
+			if (recDue && videoWriter != null) {
+				lastVideoFrameNanos = now;
+				videoWriter.submitDarkFrame(recElapsedMs);
+			}
+			if (liveDue && liveTarget != null) {
+				lastLiveStreamNanos = now;
+				int[] black = new int[ServerCrossDimCameraRenderer.W * ServerCrossDimCameraRenderer.H];
+				java.util.Arrays.fill(black, 0xFF050507);
+				dispatchLiveStreamFrame(liveTarget, black, ServerCrossDimCameraRenderer.W, ServerCrossDimCameraRenderer.H);
+			}
+			return;
+		}
+
+		if (readbackInFlight.compareAndSet(false, true)) {
+			if (recDue) lastVideoFrameNanos = now;
+			if (liveDue) lastLiveStreamNanos = now;
+			final boolean doRec = recDue;
+			final long finalRecElapsed = recElapsedMs;
+			final McavAsyncWriter targetWriter = videoWriter;
+			final LiveStreamTarget finalLiveTarget = liveDue ? liveTarget : null;
+			try {
+				Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), img -> {
+					try {
+						int srcW = img.getWidth();
+						int srcH = img.getHeight();
+						int[] argb = img.getPixels();
+						if (doRec && targetWriter != null && videoRecording) {
+							targetWriter.submitFrame(argb, srcW, srcH, finalRecElapsed);
+						}
+						if (finalLiveTarget != null) {
+							dispatchLiveStreamFrame(finalLiveTarget, argb, srcW, srcH);
+						}
+					} finally {
+						img.close();
+						readbackInFlight.set(false);
+					}
+				});
+			} catch (Throwable t) {
+				readbackInFlight.set(false);
+				MediaCraftMod.LOGGER.error("Video frame readback failed", t);
 			}
 		}
 	}

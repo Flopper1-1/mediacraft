@@ -1,8 +1,10 @@
 package com.flopper.mediacraft.client.screen;
 
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.PhotoCameraData;
 import com.flopper.mediacraft.core.VideoQualityTier;
+import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import com.flopper.mediacraft.network.ModNetworking.PhotoCameraActionC2SPayload;
@@ -64,21 +66,35 @@ public class PhotoCameraScreen extends Screen {
 				}
 		).bounds(cx - 120, top + 68, 240, 20).build());
 
+		DeviceLinkData link = DeviceSlotHelper.readLinkData(getCamera());
+		this.addRenderableWidget(Button.builder(
+				Component.literal(ServerLinkUiHelper.describeServer(link.linkedServerId(), link.deviceId())),
+				b -> {
+					if (minecraft != null && minecraft.player != null) {
+						statusMessage = ServerLinkUiHelper.cycleOrToggleHandheld(
+								hand.ordinal(), link.linkedServerId(),
+								minecraft.player.blockPosition(), ServerLinkUiHelper.currentDimId()
+						);
+						init();
+					}
+				}
+		).bounds(cx - 120, top + 92, 240, 18).build());
+
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Snap Photo"),
 				b -> {
 					Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(getCamera());
 					if (vt.isEmpty()) {
-						statusMessage = "Insert a Video Upgrade Module first!";
+						statusMessage = "Insert a Video Module or link a Server!";
 						return;
 					}
 					MediaCraftClientHooks.get().triggerPhotoCapture(hand, vt.get(), optMaxHeight);
 					onClose();
 				}
-		).bounds(cx - 120, top + 98, 116, 20).build());
+		).bounds(cx - 120, top + 116, 116, 20).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-				.bounds(cx + 4, top + 98, 116, 20).build());
+				.bounds(cx + 4, top + 116, 116, 20).build());
 	}
 
 	private void swapVideoModule() {
@@ -124,20 +140,22 @@ public class PhotoCameraScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(20, this.height / 2 - 80);
-		gui.fill(cx - 140, top - 10, cx + 140, top + 146, 0xEE14161D);
+		gui.fill(cx - 140, top - 10, cx + 140, top + 162, 0xEE14161D);
 		super.extractRenderState(gui, mouseX, mouseY, partialTick);
 
 		gui.centeredText(this.font, "Photo Camera Modules", cx, top - 2, 0xFFFFFFFF);
-		Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(getCamera());
+		ItemStack cam = getCamera();
+		Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(cam);
 		if (vt.isPresent()) {
+			String via = PhotoCameraItem.getLocalVideoTier(cam).isEmpty() ? " [Server]" : "";
 			gui.centeredText(this.font,
-					"Module: " + vt.get().getDisplayName() + " (" + vt.get().getWidth() + "x" + vt.get().getHeight() + ")",
+					"Module: " + vt.get().getDisplayName() + " (" + vt.get().getWidth() + "x" + vt.get().getHeight() + ")" + via,
 					cx, top + 20, 0xFF66FF88);
 		} else {
-			gui.centeredText(this.font, "Module: NONE (Insert Video Upgrade Module)", cx, top + 20, 0xFFFF6666);
+			gui.centeredText(this.font, "Module: NONE (Insert Video Mod or Link Server)", cx, top + 20, 0xFFFF6666);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 128, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 146, 0xFFAAFFAA);
 		}
 	}
 
