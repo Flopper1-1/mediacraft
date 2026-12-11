@@ -1,0 +1,7 @@
+{
+  "type": "mediacraft:advanced_village",
+  "biomes": "#mediacraft:has_structure/advanced_village",
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_thin",
+  "spawn_overrides": {}
+}

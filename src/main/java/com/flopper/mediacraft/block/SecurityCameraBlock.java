@@ -112,6 +112,7 @@ public class SecurityCameraBlock extends BaseEntityBlock {
 			boolean movedByPiston
 	) {
 		super.affectNeighborsAfterRemoval(oldState, level, pos, movedByPiston);
+		com.flopper.mediacraft.network.SecurityCameraChunkManager.setCameraChunkLoaded(level, pos, false);
 		com.flopper.mediacraft.network.MediaNetworkState.getServerState()
 				.removeCamera(pos, level.dimension().identifier().toString());
 	}
@@ -120,6 +121,7 @@ public class SecurityCameraBlock extends BaseEntityBlock {
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
 		if (level instanceof net.minecraft.server.level.ServerLevel sl
 				&& level.getBlockEntity(pos) instanceof SecurityCameraBlockEntity cam) {
+			com.flopper.mediacraft.network.SecurityCameraChunkManager.setCameraChunkLoaded(sl, pos, false);
 			ItemStack drive = cam.getInsertedFlashDrive();
 			if (!drive.isEmpty()) {
 				level.addFreshEntity(new ItemEntity(

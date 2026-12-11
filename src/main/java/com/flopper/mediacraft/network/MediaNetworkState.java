@@ -1,6 +1,7 @@
 package com.flopper.mediacraft.network;
 
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.HardDriveTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.google.gson.Gson;
@@ -43,12 +44,49 @@ public final class MediaNetworkState {
 		}
 	}
 
+	public static final class ServerVideoEntry {
+		public UUID mediaId;
+		public String title;
+		public String ownerName;
+		public long durationMs;
+		public String videoTierId;
+		public String audioTierId;
+		public long createdAt;
+
+		public ServerVideoEntry() {
+		}
+
+		public ServerVideoEntry(UUID mediaId, String title, String ownerName, long durationMs,
+				VideoQualityTier videoTier, AudioQualityTier audioTier, long createdAt) {
+			this.mediaId = mediaId;
+			this.title = title;
+			this.ownerName = ownerName;
+			this.durationMs = Math.max(200L, durationMs);
+			this.videoTierId = videoTier != null ? videoTier.getId() : VideoQualityTier.COPPER.getId();
+			this.audioTierId = audioTier != null ? audioTier.getId() : null;
+			this.createdAt = createdAt;
+		}
+
+		public VideoQualityTier videoTier() {
+			return VideoQualityTier.fromId(videoTierId);
+		}
+
+		public Optional<AudioQualityTier> audioTier() {
+			return (audioTierId == null || audioTierId.isBlank()) ? Optional.empty() : Optional.of(AudioQualityTier.fromId(audioTierId));
+		}
+	}
+
+	public record StorageResult(boolean ok, String message) {
+	}
+
 	public static final class ServerEntry {
 		public UUID serverId;
 		public int x, y, z;
 		public String dimId;
 		public String name;
 		public String networkTierId; // nullable if empty
+		public String hardDriveTierId; // nullable if empty
+		public boolean autoDeleteOldest = false;
 		public boolean hasVideoModule;
 		public boolean hasAudioModule;
 		public int linkedServerCount = 1;
@@ -58,18 +96,27 @@ public final class MediaNetworkState {
 		public boolean hasPassword = false;
 		public Map<String, ConnectedDevice> connectedDevices = new LinkedHashMap<>();
 		public Map<String, String> bannedDevices = new LinkedHashMap<>();
+		public List<ServerVideoEntry> storedVideos = new ArrayList<>();
 
 		public ServerEntry() {
 		}
 
 		public ServerEntry(UUID serverId, BlockPos pos, String dimId, String name,
 				InternetQualityTier netTier, boolean hasVideoModule, boolean hasAudioModule) {
-			this(serverId, pos, dimId, name, netTier, hasVideoModule, hasAudioModule, 1, "1x1", true, "");
+			this(serverId, pos, dimId, name, netTier, hasVideoModule, hasAudioModule, 1, "1x1", true, "", null, false);
 		}
 
 		public ServerEntry(UUID serverId, BlockPos pos, String dimId, String name,
 				InternetQualityTier netTier, boolean hasVideoModule, boolean hasAudioModule,
 				int linkedServerCount, String clusterSizeLabel, boolean powered, String password) {
+			this(serverId, pos, dimId, name, netTier, hasVideoModule, hasAudioModule, linkedServerCount,
+					clusterSizeLabel, powered, password, null, false);
+		}
+
+		public ServerEntry(UUID serverId, BlockPos pos, String dimId, String name,
+				InternetQualityTier netTier, boolean hasVideoModule, boolean hasAudioModule,
+				int linkedServerCount, String clusterSizeLabel, boolean powered, String password,
+				HardDriveTier hardDriveTier, boolean autoDeleteOldest) {
 			this.serverId = serverId;
 			this.x = pos.getX();
 			this.y = pos.getY();
@@ -84,6 +131,8 @@ public final class MediaNetworkState {
 			this.powered = powered;
 			this.password = password != null ? password : "";
 			this.hasPassword = !this.password.isEmpty();
+			this.hardDriveTierId = hardDriveTier != null ? hardDriveTier.getId() : null;
+			this.autoDeleteOldest = autoDeleteOldest;
 		}
 
 		public BlockPos pos() {
@@ -92,6 +141,28 @@ public final class MediaNetworkState {
 
 		public InternetQualityTier networkTier() {
 			return (networkTierId == null || networkTierId.isBlank()) ? null : InternetQualityTier.fromId(networkTierId);
+		}
+
+		public HardDriveTier hardDriveTier() {
+			return (hardDriveTierId == null || hardDriveTierId.isBlank()) ? null : HardDriveTier.fromId(hardDriveTierId);
+		}
+
+		public long maxStorageDurationMs() {
+			HardDriveTier hd = hardDriveTier();
+			return hd != null ? hd.getMaxDurationMs(effectiveServerCount()) : 0L;
+		}
+
+		public long usedStorageDurationMs() {
+			if (storedVideos == null) return 0L;
+			long sum = 0L;
+			for (ServerVideoEntry v : storedVideos) {
+				sum += Math.max(0L, v.durationMs);
+			}
+			return sum;
+		}
+
+		public long remainingStorageDurationMs() {
+			return Math.max(0L, maxStorageDurationMs() - usedStorageDurationMs());
 		}
 
 		public int effectiveServerCount() {
@@ -106,11 +177,12 @@ public final class MediaNetworkState {
 		public ServerEntry copyForClient() {
 			ServerEntry copy = new ServerEntry(
 					serverId, pos(), dimId, name, networkTier(), hasVideoModule, hasAudioModule,
-					effectiveServerCount(), clusterSizeLabel, powered, ""
+					effectiveServerCount(), clusterSizeLabel, powered, "", hardDriveTier(), autoDeleteOldest
 			);
 			copy.hasPassword = this.hasPassword || (this.password != null && !this.password.isEmpty());
 			copy.connectedDevices = new LinkedHashMap<>(this.connectedDevices);
 			copy.bannedDevices = new LinkedHashMap<>(this.bannedDevices);
+			copy.storedVideos = this.storedVideos != null ? new ArrayList<>(this.storedVideos) : new ArrayList<>();
 			return copy;
 		}
 	}
@@ -370,12 +442,22 @@ public final class MediaNetworkState {
 			InternetQualityTier netTier, boolean hasVideo, boolean hasAudio,
 			int linkedServerCount, String clusterSizeLabel, boolean powered, String password
 	) {
+		registerOrUpdateServer(serverId, pos, dimId, name, netTier, hasVideo, hasAudio,
+				linkedServerCount, clusterSizeLabel, powered, password, null, false);
+	}
+
+	public synchronized void registerOrUpdateServer(
+			UUID serverId, BlockPos pos, String dimId, String name,
+			InternetQualityTier netTier, boolean hasVideo, boolean hasAudio,
+			int linkedServerCount, String clusterSizeLabel, boolean powered, String password,
+			HardDriveTier hardDriveTier, boolean autoDeleteOldest
+	) {
 		if (serverId == null || pos == null || dimId == null) return;
 		ServerEntry existing = data.servers.get(serverId.toString());
 		String safePass = password != null ? password : "";
 		if (existing == null) {
 			existing = new ServerEntry(serverId, pos, dimId, name, netTier, hasVideo, hasAudio,
-					linkedServerCount, clusterSizeLabel, powered, safePass);
+					linkedServerCount, clusterSizeLabel, powered, safePass, hardDriveTier, autoDeleteOldest);
 			data.servers.put(serverId.toString(), existing);
 		} else {
 			existing.x = pos.getX();
@@ -391,9 +473,67 @@ public final class MediaNetworkState {
 			existing.powered = powered;
 			existing.password = safePass;
 			existing.hasPassword = !safePass.isEmpty();
+			existing.hardDriveTierId = hardDriveTier != null ? hardDriveTier.getId() : null;
+			existing.autoDeleteOldest = autoDeleteOldest;
+			if (existing.storedVideos == null) existing.storedVideos = new ArrayList<>();
 			trimConnectedOverCap(existing, netTier);
 		}
 		saveToDisk();
+	}
+
+	public synchronized StorageResult addVideoToServer(UUID serverId, ServerVideoEntry entry) {
+		if (serverId == null || entry == null || entry.mediaId == null) {
+			return new StorageResult(false, "Invalid server or video.");
+		}
+		ServerEntry srv = data.servers.get(serverId.toString());
+		if (srv == null) {
+			return new StorageResult(false, "Server not found.");
+		}
+		if (!srv.powered) {
+			return new StorageResult(false, srv.name + " is turned OFF.");
+		}
+		if (srv.hardDriveTier() == null) {
+			return new StorageResult(false, srv.name + " has no Hard Drive Module!");
+		}
+		long maxMs = srv.maxStorageDurationMs();
+		if (entry.durationMs > maxMs) {
+			return new StorageResult(false, "Clip exceeds " + srv.name + " Hard Drive capacity (" + (maxMs / 60_000L) + "m)!");
+		}
+		if (srv.storedVideos == null) {
+			srv.storedVideos = new ArrayList<>();
+		}
+		// Prevent duplicate upload of identical mediaId
+		for (ServerVideoEntry ex : srv.storedVideos) {
+			if (entry.mediaId.equals(ex.mediaId)) {
+				return new StorageResult(true, "Already uploaded to " + srv.name + ".");
+			}
+		}
+		while (srv.usedStorageDurationMs() + entry.durationMs > maxMs) {
+			if (srv.autoDeleteOldest && !srv.storedVideos.isEmpty()) {
+				srv.storedVideos.remove(0);
+			} else {
+				return new StorageResult(false, srv.name + " Hard Drive is full! (Auto-Delete OFF)");
+			}
+		}
+		srv.storedVideos.add(entry);
+		saveToDisk();
+		return new StorageResult(true, "Uploaded \"" + entry.title + "\" to " + srv.name + "!");
+	}
+
+	public synchronized StorageResult deleteServerVideo(UUID serverId, UUID mediaId) {
+		if (serverId == null || mediaId == null) {
+			return new StorageResult(false, "Invalid server or video.");
+		}
+		ServerEntry srv = data.servers.get(serverId.toString());
+		if (srv == null || srv.storedVideos == null) {
+			return new StorageResult(false, "Server not found.");
+		}
+		boolean removed = srv.storedVideos.removeIf(v -> mediaId.equals(v.mediaId));
+		if (!removed) {
+			return new StorageResult(false, "Video not found on " + srv.name + ".");
+		}
+		saveToDisk();
+		return new StorageResult(true, "Deleted video from " + srv.name + ".");
 	}
 
 	private static void trimConnectedOverCap(ServerEntry entry, InternetQualityTier tier) {

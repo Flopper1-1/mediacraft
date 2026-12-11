@@ -73,6 +73,7 @@ public final class ShaderFramebufferCapture {
 	private volatile boolean lastFrameDark = false;
 	private volatile boolean lastFrameBodycam = false;
 	private volatile boolean firstPersonCapturing = false;
+	private volatile Optional<UUID> targetServerId = Optional.empty();
 
 	public boolean isFirstPersonCapturing() {
 		return firstPersonCapturing;
@@ -308,6 +309,19 @@ public final class ShaderFramebufferCapture {
 			int optAudioKbps,
 			long remainingDriveMs
 	) {
+		startVideoRecording(hand, vTier, aTier, optMaxHeight, optMaxFps, optAudioKbps, remainingDriveMs, Optional.empty());
+	}
+
+	public synchronized void startVideoRecording(
+			InteractionHand hand,
+			VideoQualityTier vTier,
+			@Nullable AudioQualityTier aTier,
+			int optMaxHeight,
+			int optMaxFps,
+			int optAudioKbps,
+			long remainingDriveMs,
+			Optional<UUID> targetServerId
+	) {
 		if (videoRecording) {
 			return;
 		}
@@ -322,6 +336,7 @@ public final class ShaderFramebufferCapture {
 			this.optMaxFps = optMaxFps;
 			this.maxVideoDurationMs = cappedMax;
 			this.videoMediaId = mediaId;
+			this.targetServerId = targetServerId != null ? targetServerId : Optional.empty();
 			this.videoWriter = writer;
 			this.videoStartMs = System.currentTimeMillis();
 			this.lastVideoFrameNanos = 0L;
@@ -360,7 +375,9 @@ public final class ShaderFramebufferCapture {
 		VideoQualityTier vTier = this.videoTier;
 		AudioQualityTier aTier = this.videoAudioTier;
 		InteractionHand hand = this.videoHand;
+		Optional<UUID> serverTarget = this.targetServerId != null ? this.targetServerId : Optional.empty();
 		this.videoWriter = null;
+		this.targetServerId = Optional.empty();
 
 		if (writer == null || mediaId == null) {
 			return;
@@ -381,15 +398,17 @@ public final class ShaderFramebufferCapture {
 						"Clip " + vTier.getResolutionLabel(),
 						durationMs,
 						vTier,
-						Optional.ofNullable(aTier)
+						Optional.ofNullable(aTier),
+						serverTarget
 				);
 				Minecraft mc = Minecraft.getInstance();
 				mc.execute(() -> {
 					ClientPlayNetworking.send(finalizePkt);
 					if (mc.player != null) {
+						String dest = serverTarget.isPresent() ? "Server Storage" : "Flash Drive";
 						mc.player.sendOverlayMessage(
 								Component.literal("Saved Video (" + vTier.formatSpec() + ", "
-										+ String.format("%.1f", durationMs / 1000.0) + "s) to Flash Drive!")
+										+ String.format("%.1f", durationMs / 1000.0) + "s) to " + dest + "!")
 										.withStyle(ChatFormatting.GREEN)
 						);
 					}

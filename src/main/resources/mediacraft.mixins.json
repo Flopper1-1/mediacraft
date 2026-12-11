@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "JukeboxBlockMixin",
-    "JukeboxBlockEntityMixin"
+    "JukeboxBlockEntityMixin",
+    "VillagerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -92,7 +92,7 @@ public class ServerBlock extends BaseEntityBlock {
 	protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
 		super.onPlace(state, level, pos, oldState, movedByPiston);
 		if (!level.isClientSide() && oldState.getBlock() != state.getBlock()) {
-			ServerMultiblockHelper.recalculateAround(level, pos, state.getValue(FACING));
+			ServerMultiblockHelper.recalculateNetworkAround(level, pos);
 		}
 	}
 
@@ -104,26 +104,16 @@ public class ServerBlock extends BaseEntityBlock {
 			boolean movedByPiston
 	) {
 		super.affectNeighborsAfterRemoval(oldState, level, pos, movedByPiston);
-		ServerMultiblockHelper.recalculateAround(level, pos, oldState.getValue(FACING));
+		ServerMultiblockHelper.recalculateNetworkAround(level, pos);
 	}
 
 	@Override
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
 		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
-			Direction facing = state.getValue(FACING);
-			Direction right = ServerMultiblockHelper.screenRight(facing);
-			Direction left = right.getOpposite();
 			BlockPos ctrlPos = sbe.getControllerPos();
 			ServerBlockEntity survivor = null;
-			for (BlockPos nb : new BlockPos[]{
-					pos.relative(right), pos.relative(left),
-					pos.above(), pos.below(),
-					pos.relative(facing), pos.relative(facing.getOpposite())
-			}) {
-				BlockState ns = level.getBlockState(nb);
-				if (ns.getBlock() instanceof ServerBlock && ns.getValue(FACING) == facing
-						&& level.getBlockEntity(nb) instanceof ServerBlockEntity cand
-						&& ctrlPos.equals(cand.getControllerPos())) {
+			for (ServerBlockEntity cand : ServerBlockEntity.getLoadedServers()) {
+				if (cand != sbe && cand.getLevel() == level && ctrlPos.equals(cand.getControllerPos())) {
 					survivor = cand;
 					break;
 				}
@@ -136,6 +126,7 @@ public class ServerBlock extends BaseEntityBlock {
 				dropModule(level, pos, sbe.getNetworkModule());
 				dropModule(level, pos, sbe.getVideoModule());
 				dropModule(level, pos, sbe.getAudioModule());
+				dropModule(level, pos, sbe.getHardDriveModule());
 				sbe.clearStateWithoutSync();
 				MediaNetworkState.getServerState().removeServer(sbe.getServerId());
 			}

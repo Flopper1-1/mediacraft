@@ -28,6 +28,7 @@ import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
 import com.flopper.mediacraft.item.CustomMusicDiscItem;
 import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.FlashDriveItem;
+import com.flopper.mediacraft.item.HardDriveModuleItem;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.item.PortableMusicPlayerItem;
@@ -240,8 +241,16 @@ public final class ModNetworking {
 			String title,
 			long durationMs,
 			VideoQualityTier videoTier,
-			Optional<AudioQualityTier> audioTier
+			Optional<AudioQualityTier> audioTier,
+			Optional<UUID> targetServerId
 	) implements CustomPacketPayload {
+		public FinalizeVideoC2SPayload(
+				boolean fromSecurityCam, BlockPos securityCamPos, int handOrdinal, UUID mediaId,
+				String title, long durationMs, VideoQualityTier videoTier, Optional<AudioQualityTier> audioTier
+		) {
+			this(fromSecurityCam, securityCamPos, handOrdinal, mediaId, title, durationMs, videoTier, audioTier, Optional.empty());
+		}
+
 		public static final Type<FinalizeVideoC2SPayload> ID = new Type<>(MediaCraftMod.id("finalize_video"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, FinalizeVideoC2SPayload> CODEC = StreamCodec.composite(
 				ByteBufCodecs.BOOL, FinalizeVideoC2SPayload::fromSecurityCam,
@@ -252,6 +261,7 @@ public final class ModNetworking {
 				ByteBufCodecs.VAR_LONG, FinalizeVideoC2SPayload::durationMs,
 				ModDataComponents.VIDEO_TIER_STREAM_CODEC, FinalizeVideoC2SPayload::videoTier,
 				ByteBufCodecs.optional(ModDataComponents.AUDIO_TIER_STREAM_CODEC), FinalizeVideoC2SPayload::audioTier,
+				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), FinalizeVideoC2SPayload::targetServerId,
 				FinalizeVideoC2SPayload::new
 		);
 
@@ -335,6 +345,9 @@ public final class ModNetworking {
 		public static final byte ACTION_UNLINK_MONITOR = 12;
 		public static final byte ACTION_TOGGLE_LIVE_STREAM = 13;
 		public static final byte ACTION_SET_MODULE_SOURCE = 14;
+		public static final byte ACTION_TOGGLE_STORAGE_MODE = 15;
+		public static final byte ACTION_UPLOAD_CLIP_TO_SERVER = 16;
+		public static final byte ACTION_COPY_SERVER_VIDEO_TO_DRIVE = 17;
 
 		public static final Type<VideoCameraActionC2SPayload> ID = new Type<>(MediaCraftMod.id("video_camera_action"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, VideoCameraActionC2SPayload> CODEC = StreamCodec.composite(
@@ -534,6 +547,8 @@ public final class ModNetworking {
 		public static final byte ACTION_UNLINK_VIDEO_CAM = 7;
 		public static final byte ACTION_RENAME = 8;
 		public static final byte ACTION_SET_MODULE_SOURCE = 9;
+		public static final byte ACTION_PLAY_SERVER_VIDEO = 10;
+		public static final byte ACTION_UPLOAD_DRIVE_TO_SERVER = 11;
 
 		public UpdateMonitorC2SPayload(
 				BlockPos controllerPos, byte action, Optional<BlockPos> cameraPos, Optional<Identifier> cameraDim,
@@ -566,7 +581,8 @@ public final class ModNetworking {
 			byte action,
 			int invSlot,
 			String textValue,
-			Optional<UUID> targetDeviceId
+			Optional<UUID> targetDeviceId,
+			String currentPassword
 	) implements CustomPacketPayload {
 		public static final byte ACTION_RENAME = 0;
 		public static final byte ACTION_SWAP_NET_MODULE = 1;
@@ -577,6 +593,15 @@ public final class ModNetworking {
 		public static final byte ACTION_UNBAN_DEVICE = 6;
 		public static final byte ACTION_TOGGLE_POWER = 7;
 		public static final byte ACTION_SET_PASSWORD = 8;
+		public static final byte ACTION_SWAP_HARD_DRIVE = 9;
+		public static final byte ACTION_TOGGLE_AUTO_DELETE = 10;
+		public static final byte ACTION_DELETE_SERVER_VIDEO = 11;
+
+		public UpdateServerC2SPayload(
+				BlockPos pos, byte action, int invSlot, String textValue, Optional<UUID> targetDeviceId
+		) {
+			this(pos, action, invSlot, textValue, targetDeviceId, "");
+		}
 
 		public static final Type<UpdateServerC2SPayload> ID = new Type<>(MediaCraftMod.id("update_server"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateServerC2SPayload> CODEC = StreamCodec.composite(
@@ -585,6 +610,7 @@ public final class ModNetworking {
 				ByteBufCodecs.VAR_INT, UpdateServerC2SPayload::invSlot,
 				ByteBufCodecs.STRING_UTF8, UpdateServerC2SPayload::textValue,
 				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), UpdateServerC2SPayload::targetDeviceId,
+				ByteBufCodecs.STRING_UTF8, UpdateServerC2SPayload::currentPassword,
 				UpdateServerC2SPayload::new
 		);
 
@@ -1091,6 +1117,29 @@ public final class ModNetworking {
 				System.currentTimeMillis()
 		);
 
+		if (payload.targetServerId().isPresent()) {
+			UUID srvId = payload.targetServerId().get();
+			var srvEntry = MediaNetworkState.getServerState().getServer(srvId);
+			var svEntry = new MediaNetworkState.ServerVideoEntry(
+					payload.mediaId(),
+					sanitizeTitle(payload.title(), "Cloud Clip"),
+					player.getName().getString(),
+					clampedMs,
+					payload.videoTier(),
+					payload.audioTier().orElse(null),
+					System.currentTimeMillis()
+			);
+			var res = MediaNetworkState.getServerState().addVideoToServer(srvId, svEntry);
+			sendNetworkDirectoryToPlayer(player);
+			sendActionFeedback(player, res.ok(), res.message());
+			player.sendOverlayMessage(Component.literal(res.message())
+					.withStyle(res.ok() ? ChatFormatting.GREEN : ChatFormatting.RED));
+			if (res.ok()) {
+				AdvancementHelper.grant(player, "lights_camera_action");
+			}
+			return;
+		}
+
 		if (payload.fromSecurityCam()) {
 			if (player.level() instanceof ServerLevel sl
 					&& sl.getBlockEntity(payload.securityCamPos()) instanceof SecurityCameraBlockEntity cam) {
@@ -1535,6 +1584,94 @@ public final class ModNetworking {
 				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
 				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withModuleSourceMode(payload.invSlot()));
 			}
+			case VideoCameraActionC2SPayload.ACTION_TOGGLE_STORAGE_MODE -> {
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+				boolean nextServerMode = !link.useServerStorage();
+				if (nextServerMode) {
+					if (link.linkedServerId().isEmpty()) {
+						sendActionFeedback(player, false, "Connect to a Server with a Hard Drive first!");
+						return;
+					}
+					var srv = MediaNetworkState.getServerState().getServer(link.linkedServerId().get());
+					if (srv == null || !srv.powered || srv.hardDriveTier() == null) {
+						sendActionFeedback(player, false, "Linked Server needs an active Hard Drive Module!");
+						return;
+					}
+				}
+				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withUseServerStorage(nextServerMode));
+				sendActionFeedback(player, true, nextServerMode ? "Storage: Server Hard Drive" : "Storage: Flash Drive");
+			}
+			case VideoCameraActionC2SPayload.ACTION_UPLOAD_CLIP_TO_SERVER -> {
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+				if (link.linkedServerId().isEmpty()) {
+					sendActionFeedback(player, false, "Connect to a Server first!");
+					return;
+				}
+				ItemStack drive = VideoCameraItem.getFlashDrive(camera);
+				if (!(drive.getItem() instanceof FlashDriveItem)) {
+					sendActionFeedback(player, false, "Insert a Flash Drive with a clip to upload!");
+					return;
+				}
+				FlashDriveData fd = FlashDriveItem.getData(drive);
+				if (fd.isBlank() || fd.activeClip().isEmpty()) {
+					sendActionFeedback(player, false, "Flash Drive has no clip selected!");
+					return;
+				}
+				VideoClipEntry c = fd.activeClip().get();
+				var res = MediaNetworkState.getServerState().addVideoToServer(
+						link.linkedServerId().get(),
+						new MediaNetworkState.ServerVideoEntry(
+								c.mediaId(), c.title(), c.author(), c.durationMs(),
+								c.videoTier(), c.audioTier().orElse(null), c.createdAt()
+						)
+				);
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, res.ok(), res.message());
+			}
+			case VideoCameraActionC2SPayload.ACTION_COPY_SERVER_VIDEO_TO_DRIVE -> {
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+				if (link.linkedServerId().isEmpty()) {
+					sendActionFeedback(player, false, "Connect to a Server first!");
+					return;
+				}
+				ItemStack drive = VideoCameraItem.getFlashDrive(camera);
+				if (!(drive.getItem() instanceof FlashDriveItem)) {
+					sendActionFeedback(player, false, "Insert a Flash Drive into Video Camera first!");
+					return;
+				}
+				var srv = MediaNetworkState.getServerState().getServer(link.linkedServerId().get());
+				if (srv == null || srv.storedVideos == null) {
+					sendActionFeedback(player, false, "Server unavailable.");
+					return;
+				}
+				UUID targetMediaId;
+				try {
+					targetMediaId = UUID.fromString(payload.textValue().trim());
+				} catch (Exception ex) {
+					sendActionFeedback(player, false, "Invalid video selection.");
+					return;
+				}
+				var found = srv.storedVideos.stream().filter(v -> targetMediaId.equals(v.mediaId)).findFirst();
+				if (found.isEmpty()) {
+					sendActionFeedback(player, false, "Video not found on Server.");
+					return;
+				}
+				FlashDriveData fd = FlashDriveItem.getData(drive);
+				var sv = found.get();
+				if (fd.remainingDurationMs() < Math.min(200L, sv.durationMs)) {
+					sendActionFeedback(player, false, "Flash Drive is full (20:00 cap)!");
+					return;
+				}
+				VideoClipEntry copyEntry = new VideoClipEntry(
+						sv.mediaId, sv.title, sv.ownerName, sv.durationMs,
+						sv.videoTier(), sv.audioTier(), VideoFilter.NONE, AudioFilter.NONE,
+						0.0f, 1.0f, 1.0f, sv.createdAt
+				);
+				drive.set(ModDataComponents.FLASH_DRIVE_DATA, fd.withAppendedClip(copyEntry));
+				DeviceSlotHelper.setSlot(camera, VideoCameraItem.SLOT_COUNT, VideoCameraItem.SLOT_FLASH_DRIVE, drive);
+				// Server video remains permanently on the Server!
+				sendActionFeedback(player, true, "Exported \"" + sv.title + "\" to Flash Drive (kept on Server)!");
+			}
 		}
 		player.inventoryMenu.broadcastChanges();
 	}
@@ -1603,6 +1740,7 @@ public final class ModNetworking {
 		if (!(player.level() instanceof ServerLevel sl)) return;
 		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
 		if (!(sl.getBlockEntity(payload.pos()) instanceof SecurityCameraBlockEntity cam)) return;
+		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, payload.pos());
 
 		if (payload.action() == UpdateSecurityCameraC2SPayload.ACTION_SWAP_DRIVE) {
 			ItemStack cur = cam.getInsertedFlashDrive();
@@ -1647,6 +1785,7 @@ public final class ModNetworking {
 				&& sl.getBlockEntity(ctrlPos) instanceof MonitorBlockEntity realCtrl) {
 			mbe = realCtrl;
 		}
+		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, mbe.getBlockPos());
 		switch (payload.action()) {
 			case UpdateMonitorC2SPayload.ACTION_LINK_CAMERA -> {
 				if (payload.cameraPos().isPresent()) {
@@ -1746,6 +1885,53 @@ public final class ModNetworking {
 				mbe.setModuleSourceMode(payload.invSlot());
 				sendNetworkDirectoryToPlayer(player);
 				sendActionFeedback(player, true, "Updated Monitor module source.");
+			}
+			case UpdateMonitorC2SPayload.ACTION_PLAY_SERVER_VIDEO -> {
+				if (mbe.getLinkedServerId().isEmpty()) {
+					sendActionFeedback(player, false, "Monitor is not connected to a Server!");
+					return;
+				}
+				String raw = payload.textValue() != null ? payload.textValue() : "";
+				if (raw.isEmpty()) {
+					mbe.setPlayingServerVideo(Optional.empty(), "");
+					sendActionFeedback(player, true, "Stopped Server video playback.");
+					return;
+				}
+				String[] parts = raw.split("\\|", 2);
+				try {
+					UUID vidId = UUID.fromString(parts[0].trim());
+					String title = parts.length > 1 ? parts[1] : "Server Video";
+					mbe.setPlayingServerVideo(Optional.of(vidId), title);
+					sendActionFeedback(player, true, "Streaming from Server: " + title);
+				} catch (Exception ex) {
+					sendActionFeedback(player, false, "Invalid Server video ID.");
+				}
+			}
+			case UpdateMonitorC2SPayload.ACTION_UPLOAD_DRIVE_TO_SERVER -> {
+				if (mbe.getLinkedServerId().isEmpty()) {
+					sendActionFeedback(player, false, "Monitor is not connected to a Server!");
+					return;
+				}
+				ItemStack drive = mbe.getInsertedFlashDrive();
+				if (!(drive.getItem() instanceof FlashDriveItem)) {
+					sendActionFeedback(player, false, "Insert a Flash Drive into the Monitor first!");
+					return;
+				}
+				FlashDriveData fd = FlashDriveItem.getData(drive);
+				if (fd.isBlank() || fd.activeClip().isEmpty()) {
+					sendActionFeedback(player, false, "Monitor Flash Drive has no clip selected!");
+					return;
+				}
+				VideoClipEntry c = fd.activeClip().get();
+				var res = MediaNetworkState.getServerState().addVideoToServer(
+						mbe.getLinkedServerId().get(),
+						new MediaNetworkState.ServerVideoEntry(
+								c.mediaId(), c.title(), c.author(), c.durationMs(),
+								c.videoTier(), c.audioTier().orElse(null), c.createdAt()
+						)
+				);
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, res.ok(), res.message());
 			}
 		}
 	}
@@ -1874,6 +2060,7 @@ public final class ModNetworking {
 		BlockPos ctrlPos = rawSbe.getControllerPos();
 		ServerBlockEntity sbe = (!ctrlPos.equals(payload.pos())
 				&& sl.getBlockEntity(ctrlPos) instanceof ServerBlockEntity ctrl) ? ctrl : rawSbe;
+		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, sbe.getBlockPos());
 		sbe.pushToServerRegistry();
 
 		Inventory inv = player.getInventory();
@@ -1889,11 +2076,56 @@ public final class ModNetworking {
 				sendActionFeedback(player, true, sbe.getServerName() + " turned " + (sbe.isPowered() ? "ON" : "OFF"));
 			}
 			case UpdateServerC2SPayload.ACTION_SET_PASSWORD -> {
+				if (sbe.hasPassword() && !sbe.verifyPassword(payload.currentPassword())) {
+					sendActionFeedback(player, false, "Current password required to change or clear Server password!");
+					return;
+				}
 				sbe.setPassword(payload.textValue());
 				sendNetworkDirectoryToPlayer(player);
 				sendActionFeedback(player, true, sbe.hasPassword()
 						? "Server password updated."
 						: "Server password cleared (Open access).");
+			}
+			case UpdateServerC2SPayload.ACTION_SWAP_HARD_DRIVE -> {
+				ItemStack cur = sbe.getHardDriveModule();
+				int slot = payload.invSlot();
+				if (slot >= 0 && slot < inv.getContainerSize()) {
+					ItemStack cand = inv.getItem(slot);
+					if (cand.getItem() instanceof HardDriveModuleItem hd) {
+						ItemStack inserted = cand.split(1);
+						if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
+						sbe.setHardDriveModule(inserted);
+						player.inventoryMenu.broadcastChanges();
+						sendNetworkDirectoryToPlayer(player);
+						String msg = "Server Hard Drive: " + hd.getTier().getDisplayName()
+								+ " (" + (sbe.getEffectiveMaxStorageMs() / 60_000L) + " min max)";
+						sendActionFeedback(player, true, msg);
+						return;
+					}
+				}
+				if (!cur.isEmpty()) {
+					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
+					sbe.setHardDriveModule(ItemStack.EMPTY);
+					player.inventoryMenu.broadcastChanges();
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Ejected Server Hard Drive.");
+				}
+			}
+			case UpdateServerC2SPayload.ACTION_TOGGLE_AUTO_DELETE -> {
+				sbe.setAutoDeleteOldest(!sbe.isAutoDeleteOldest());
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, sbe.isAutoDeleteOldest()
+						? "Auto-Delete Oldest Videos: ON"
+						: "Auto-Delete Oldest Videos: OFF");
+			}
+			case UpdateServerC2SPayload.ACTION_DELETE_SERVER_VIDEO -> {
+				if (payload.targetDeviceId().isPresent()) {
+					var res = MediaNetworkState.getServerState().deleteServerVideo(
+							sbe.getServerId(), payload.targetDeviceId().get()
+					);
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, res.ok(), res.message());
+				}
 			}
 			case UpdateServerC2SPayload.ACTION_SWAP_NET_MODULE -> {
 				ItemStack cur = sbe.getNetworkModule();
@@ -2020,6 +2252,7 @@ public final class ModNetworking {
 		if (!(player.level() instanceof ServerLevel sl)) return;
 		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
 		if (!(sl.getBlockEntity(payload.pos()) instanceof WirelessAccessPointBlockEntity wbe)) return;
+		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, payload.pos());
 
 		ItemStack cur = wbe.getInsertedInternetModule();
 		Inventory inv = player.getInventory();

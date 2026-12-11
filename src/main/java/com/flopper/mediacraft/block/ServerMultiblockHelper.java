@@ -9,31 +9,44 @@ import net.minecraft.world.level.Level;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Pure multi-block cluster solver for adjacent same-facing Server blocks forming
- * contiguous filled square/rectangle arrays (wall WxH or flat floor WxD, up to 8x6).
- * Linked Servers share the same modules, power state, password, and gain bonus device slots per tier.
+ * Pure multi-block cluster & Wire network solver for MediaCraft Servers:
+ * 1) Adjacent Servers only merge if they share the same FACING and form a complete filled
+ *    square/rectangle (up to 8x6).
+ * 2) Wire blocks (gravity-free, surface-independent) can connect any valid Servers/clusters
+ *    across distances so they share modules, Hard Drive storage, power, password, and bonus capacity.
  */
 public final class ServerMultiblockHelper {
 	public static final int MAX_WIDTH = 8;
 	public static final int MAX_HEIGHT = 6;
 	private static final int MAX_SCAN_BLOCKS = 64;
+	private static final int MAX_WIRE_SCAN = 256;
 
-	public record ServerCluster(BlockPos controllerPos, int width, int height, int depth, Direction facing) {
+	public record ServerCluster(BlockPos controllerPos, int width, int height, int depth, Direction facing, int totalServerCount, boolean wired) {
+		public ServerCluster(BlockPos controllerPos, int width, int height, int depth, Direction facing) {
+			this(controllerPos, width, height, depth, facing, Math.max(1, width) * Math.max(1, height) * Math.max(1, depth), false);
+		}
+
 		public int serverCount() {
-			return Math.max(1, width) * Math.max(1, height) * Math.max(1, depth);
+			return Math.max(1, totalServerCount);
 		}
 
 		public String sizeLabel() {
+			if (wired) {
+				return serverCount() + "u Wire";
+			}
 			if (depth > 1 && height == 1) {
 				return width + "x" + depth;
 			}
@@ -49,10 +62,8 @@ public final class ServerMultiblockHelper {
 	}
 
 	/**
-	 * Solves all contiguous same-facing Server blocks around {@code seed} into filled
-	 * rectangular/square clusters (either a vertical wall slice in U/V or a flat floor slice in U/D).
-	 * Non-rectangular / L-shaped attachments split cleanly into maximal filled rectangles so
-	 * an irregular shape never becomes one invalid merged cluster.
+	 * Solves contiguous same-facing Server blocks around {@code seed} into filled
+	 * rectangular/square clusters (without crossing wires).
 	 */
 	public static Map<BlockPos, ServerCluster> solveClusters(
 			BlockPos seed,
@@ -68,7 +79,6 @@ public final class ServerMultiblockHelper {
 		Direction fwd = facing;
 		Direction back = facing.getOpposite();
 
-		// Discover flat-floor (same Y) vs vertical-wall neighbors
 		Set<BlockPos> flatVisited = new HashSet<>();
 		Queue<BlockPos> flatQ = new ArrayDeque<>();
 		boolean anyVerticalNeighbor = false;
@@ -89,10 +99,7 @@ public final class ServerMultiblockHelper {
 			}
 		}
 
-		// If the entire connected component lies flat on a single Y level (e.g. a 2x2 floor array),
-		// partition it into filled rectangles in (U, D).
 		if (!anyVerticalNeighbor && !flatVisited.isEmpty()) {
-			boolean hasDepth = false;
 			int minD = Integer.MAX_VALUE;
 			int maxD = Integer.MIN_VALUE;
 			for (BlockPos p : flatVisited) {
@@ -100,14 +107,12 @@ public final class ServerMultiblockHelper {
 				minD = Math.min(minD, d);
 				maxD = Math.max(maxD, d);
 			}
-			hasDepth = (maxD - minD) > 0;
-			if (hasDepth) {
+			if ((maxD - minD) > 0) {
 				solve2DPlane(seed, flatVisited, facing, right, fwd, true, result);
 				return result;
 			}
 		}
 
-		// Otherwise solve the vertical wall plane (U, V) at seed's depth slice.
 		Set<BlockPos> wallVisited = new HashSet<>();
 		Queue<BlockPos> wallQ = new ArrayDeque<>();
 		if (isMatchingServer.test(seed)) {
@@ -193,48 +198,172 @@ public final class ServerMultiblockHelper {
 	}
 
 	/**
-	 * Recomputes multi-block Server clusters around {@code changedPos} on place/break.
+	 * Pure-Java Wire + Cluster network solver.
+	 * Discovers all Server positions reachable from {@code startPos} through any combination of adjacent
+	 * Server blocks and Wire blocks, partitions each same-facing adjacent region into strict rectangles,
+	 * and merges ONLY rectangular clusters linked through Wire paths.
+	 */
+	public static Map<BlockPos, ServerCluster> solveWireNetwork(
+			BlockPos startPos,
+			Predicate<BlockPos> isServer,
+			Predicate<BlockPos> isWire,
+			Function<BlockPos, Direction> facingOf
+	) {
+		Set<BlockPos> allServers = new HashSet<>();
+		Set<BlockPos> allWires = new HashSet<>();
+		Queue<BlockPos> q = new ArrayDeque<>();
+		Set<BlockPos> seen = new HashSet<>();
+
+		if (isServer.test(startPos) || isWire.test(startPos)) {
+			q.add(startPos);
+			seen.add(startPos);
+		}
+		while (!q.isEmpty() && seen.size() < MAX_WIRE_SCAN) {
+			BlockPos cur = q.poll();
+			if (isServer.test(cur)) allServers.add(cur);
+			else if (isWire.test(cur)) allWires.add(cur);
+			for (Direction d : Direction.values()) {
+				BlockPos nb = cur.relative(d);
+				if (!seen.contains(nb) && (isServer.test(nb) || isWire.test(nb))) {
+					seen.add(nb);
+					q.add(nb);
+				}
+			}
+		}
+
+		// Step 1: Solve local adjacent square/rectangle clusters per server
+		Map<BlockPos, ServerCluster> localMap = new HashMap<>();
+		for (BlockPos sp : allServers) {
+			if (localMap.containsKey(sp)) continue;
+			Direction f = facingOf.apply(sp);
+			Map<BlockPos, ServerCluster> local = solveClusters(sp, f,
+					pos -> isServer.test(pos) && facingOf.apply(pos) == f);
+			localMap.putAll(local);
+		}
+
+		// Step 2: Group members by their local cluster controller
+		Map<BlockPos, List<BlockPos>> membersByLocalCtrl = new LinkedHashMap<>();
+		for (var e : localMap.entrySet()) {
+			membersByLocalCtrl.computeIfAbsent(e.getValue().controllerPos(), k -> new ArrayList<>()).add(e.getKey());
+		}
+
+		// Step 3: Merge local clusters only if connected via Wire paths (never directly across facing/L-shape boundary)
+		Map<BlockPos, ServerCluster> finalResult = new HashMap<>();
+		Set<BlockPos> processedLocalCtrls = new HashSet<>();
+
+		for (BlockPos ctrlSeed : membersByLocalCtrl.keySet()) {
+			if (processedLocalCtrls.contains(ctrlSeed)) continue;
+
+			Set<BlockPos> networkLocalCtrls = new HashSet<>();
+			Set<BlockPos> visitedWires = new HashSet<>();
+			Queue<BlockPos> clusterQ = new ArrayDeque<>();
+			networkLocalCtrls.add(ctrlSeed);
+			clusterQ.add(ctrlSeed);
+
+			while (!clusterQ.isEmpty()) {
+				BlockPos curCtrl = clusterQ.poll();
+				List<BlockPos> members = membersByLocalCtrl.getOrDefault(curCtrl, List.of());
+				// Find all wires touching any member of curCtrl, then flood-fill wires to find other local clusters
+				Queue<BlockPos> wireQ = new ArrayDeque<>();
+				for (BlockPos m : members) {
+					for (Direction d : Direction.values()) {
+						BlockPos nb = m.relative(d);
+						if (allWires.contains(nb) && visitedWires.add(nb)) {
+							wireQ.add(nb);
+						}
+					}
+				}
+				while (!wireQ.isEmpty()) {
+					BlockPos w = wireQ.poll();
+					for (Direction d : Direction.values()) {
+						BlockPos nb = w.relative(d);
+						if (allWires.contains(nb) && visitedWires.add(nb)) {
+							wireQ.add(nb);
+						} else if (localMap.containsKey(nb)) {
+							BlockPos touchedCtrl = localMap.get(nb).controllerPos();
+							if (networkLocalCtrls.add(touchedCtrl)) {
+								clusterQ.add(touchedCtrl);
+							}
+						}
+					}
+				}
+			}
+
+			processedLocalCtrls.addAll(networkLocalCtrls);
+			List<BlockPos> networkMembers = new ArrayList<>();
+			for (BlockPos lc : networkLocalCtrls) {
+				networkMembers.addAll(membersByLocalCtrl.getOrDefault(lc, List.of()));
+			}
+			boolean isWired = networkLocalCtrls.size() > 1;
+			if (!isWired) {
+				ServerCluster single = localMap.get(ctrlSeed);
+				for (BlockPos m : networkMembers) {
+					finalResult.put(m, single);
+				}
+			} else {
+				BlockPos netController = networkMembers.stream()
+						.min(Comparator.<BlockPos>comparingInt(BlockPos::getY).thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ))
+						.orElse(ctrlSeed);
+				Direction netFacing = facingOf.apply(netController);
+				ServerCluster merged = new ServerCluster(
+						netController, 1, 1, 1, netFacing, networkMembers.size(), true
+				);
+				for (BlockPos m : networkMembers) {
+					finalResult.put(m, merged);
+				}
+			}
+		}
+		return finalResult;
+	}
+
+	/**
+	 * Backwards-compatible wrapper recomputing around {@code changedPos}.
 	 */
 	public static void recalculateAround(Level level, BlockPos changedPos, Direction facing) {
-		if (level.isClientSide() || facing.getAxis().isVertical()) {
+		recalculateNetworkAround(level, changedPos);
+	}
+
+	/**
+	 * Recomputes all Server clusters & Wire-linked server networks touching {@code changedPos}.
+	 */
+	public static void recalculateNetworkAround(Level level, BlockPos changedPos) {
+		if (level.isClientSide()) {
 			return;
 		}
-		Direction right = screenRight(facing);
-		Direction left = right.getOpposite();
-		Predicate<BlockPos> isSame = p -> {
+		Predicate<BlockPos> isServer = p -> level.getBlockState(p).getBlock() instanceof ServerBlock;
+		Predicate<BlockPos> isWire = p -> level.getBlockState(p).getBlock() instanceof WireBlock;
+		Function<BlockPos, Direction> facingOf = p -> {
 			var st = level.getBlockState(p);
-			return st.getBlock() instanceof ServerBlock && st.getValue(ServerBlock.FACING) == facing;
+			return st.hasProperty(ServerBlock.FACING) ? st.getValue(ServerBlock.FACING) : Direction.NORTH;
 		};
 
 		Set<BlockPos> seeds = new HashSet<>();
-		if (isSame.test(changedPos)) {
+		if (isServer.test(changedPos) || isWire.test(changedPos)) {
 			seeds.add(changedPos);
 		}
-		for (BlockPos nb : new BlockPos[]{
-				changedPos.relative(left), changedPos.relative(right),
-				changedPos.above(), changedPos.below(),
-				changedPos.relative(facing), changedPos.relative(facing.getOpposite())
-		}) {
-			if (isSame.test(nb)) {
+		for (Direction d : Direction.values()) {
+			BlockPos nb = changedPos.relative(d);
+			if (isServer.test(nb) || isWire.test(nb)) {
 				seeds.add(nb);
 			}
 		}
 
-		Set<BlockPos> alreadyUpdated = new HashSet<>();
+		Set<BlockPos> alreadyProcessed = new HashSet<>();
 		for (BlockPos seed : seeds) {
-			if (alreadyUpdated.contains(seed)) continue;
-			Map<BlockPos, ServerCluster> solved = solveClusters(seed, facing, isSame);
+			if (alreadyProcessed.contains(seed)) continue;
+			Map<BlockPos, ServerCluster> solved = solveWireNetwork(seed, isServer, isWire, facingOf);
 
-			Map<BlockPos, List<BlockPos>> membersByCtrl = new HashMap<>();
+			Map<BlockPos, List<BlockPos>> membersByCtrl = new LinkedHashMap<>();
 			Map<BlockPos, ServerCluster> clusterByCtrl = new HashMap<>();
-			for (Map.Entry<BlockPos, ServerCluster> entry : solved.entrySet()) {
-				BlockPos pos = entry.getKey();
-				alreadyUpdated.add(pos);
-				ServerCluster cluster = entry.getValue();
-				membersByCtrl.computeIfAbsent(cluster.controllerPos(), k -> new ArrayList<>()).add(pos);
-				clusterByCtrl.putIfAbsent(cluster.controllerPos(), cluster);
+			for (Map.Entry<BlockPos, ServerCluster> e : solved.entrySet()) {
+				alreadyProcessed.add(e.getKey());
+				BlockPos ctrl = e.getValue().controllerPos();
+				membersByCtrl.computeIfAbsent(ctrl, k -> new ArrayList<>()).add(e.getKey());
+				clusterByCtrl.putIfAbsent(ctrl, e.getValue());
 			}
 
+			// Detect split when one controller previously owned servers that now sit in multiple separate networks
+			Set<UUID> claimedServerIds = new HashSet<>();
 			for (Map.Entry<BlockPos, List<BlockPos>> group : membersByCtrl.entrySet()) {
 				BlockPos newCtrlPos = group.getKey();
 				List<BlockPos> members = group.getValue();
@@ -260,9 +389,12 @@ public final class ServerMultiblockHelper {
 							MediaNetworkState.getServerState().removeServer(obsoleteId);
 						}
 					}
+					if (!claimedServerIds.add(targetCtrl.getServerId())) {
+						// Split component had same UUID as another surviving network; mint fresh UUID for empty split half
+						targetCtrl.assignFreshServerId();
+						claimedServerIds.add(targetCtrl.getServerId());
+					}
 
-					// If a second populated server was merged into this cluster, safely drop its extra modules
-					// and remove its obsolete registry ID so no items are lost or duplicated.
 					for (BlockPos mPos : members) {
 						if (!mPos.equals(newCtrlPos) && level.getBlockEntity(mPos) instanceof ServerBlockEntity extra
 								&& extra.hasPersistentState()) {
@@ -279,11 +411,13 @@ public final class ServerMultiblockHelper {
 				for (BlockPos pos : members) {
 					if (level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
 						boolean isCtrl = pos.equals(cluster.controllerPos());
-						sbe.applyClusterLayout(
+						sbe.applyNetworkLayout(
 								cluster.controllerPos(),
 								cluster.width(),
 								cluster.height(),
 								cluster.depth(),
+								cluster.serverCount(),
+								cluster.wired(),
 								isCtrl
 						);
 						if (level.getBlockEntity(cluster.controllerPos()) instanceof ServerBlockEntity ctrl) {
@@ -299,6 +433,7 @@ public final class ServerMultiblockHelper {
 		dropStack(level, dropPos, extra.getNetworkModule());
 		dropStack(level, dropPos, extra.getVideoModule());
 		dropStack(level, dropPos, extra.getAudioModule());
+		dropStack(level, dropPos, extra.getHardDriveModule());
 	}
 
 	private static void dropStack(Level level, BlockPos pos, ItemStack stack) {

@@ -1,9 +1,11 @@
 package com.flopper.mediacraft.block;
 
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.HardDriveTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
+import com.flopper.mediacraft.item.HardDriveModuleItem;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
@@ -46,6 +48,8 @@ public class ServerBlockEntity extends BlockEntity {
 	private int clusterWidth = 1;
 	private int clusterHeight = 1;
 	private int clusterDepth = 1;
+	private int totalClusterCount = 1;
+	private boolean wiredCluster = false;
 	private boolean isController = true;
 
 	private UUID serverId = UUID.randomUUID();
@@ -53,10 +57,12 @@ public class ServerBlockEntity extends BlockEntity {
 	private boolean powered = true;
 	private String password = "";
 	private boolean hasPasswordClient = false;
+	private boolean autoDeleteOldest = false;
 
 	private ItemStack networkModule = ItemStack.EMPTY;
 	private ItemStack videoModule = ItemStack.EMPTY;
 	private ItemStack audioModule = ItemStack.EMPTY;
+	private ItemStack hardDriveModule = ItemStack.EMPTY;
 
 	public ServerBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlockEntities.SERVER, pos, state);
@@ -85,10 +91,17 @@ public class ServerBlockEntity extends BlockEntity {
 	}
 
 	public int getClusterServerCount() {
-		return getClusterWidth() * getClusterHeight() * getClusterDepth();
+		return Math.max(getClusterWidth() * getClusterHeight() * getClusterDepth(), Math.max(1, totalClusterCount));
+	}
+
+	public boolean isWiredCluster() {
+		return wiredCluster;
 	}
 
 	public String getClusterSizeLabel() {
+		if (wiredCluster) {
+			return getClusterServerCount() + "u Wire";
+		}
 		if (getClusterDepth() > 1 && getClusterHeight() == 1) {
 			return getClusterWidth() + "x" + getClusterDepth();
 		}
@@ -135,6 +148,39 @@ public class ServerBlockEntity extends BlockEntity {
 
 	public ItemStack getAudioModule() {
 		return audioModule;
+	}
+
+	public ItemStack getHardDriveModule() {
+		return hardDriveModule;
+	}
+
+	public boolean isAutoDeleteOldest() {
+		return autoDeleteOldest;
+	}
+
+	public boolean verifyPassword(String supplied) {
+		if (!hasPassword()) {
+			return true;
+		}
+		return getPassword().equals(supplied != null ? supplied : "");
+	}
+
+	public void assignFreshServerId() {
+		this.serverId = UUID.randomUUID();
+		syncToClientsAndRegistry();
+	}
+
+	public Optional<HardDriveTier> getHardDriveTier() {
+		if (hardDriveModule.getItem() instanceof HardDriveModuleItem mod) {
+			return Optional.of(mod.getTier());
+		}
+		return Optional.empty();
+	}
+
+	public long getEffectiveMaxStorageMs() {
+		return getHardDriveTier()
+				.map(t -> t.getMaxDurationMs(getClusterServerCount()))
+				.orElse(0L);
 	}
 
 	public Direction getFacing() {
@@ -263,16 +309,42 @@ public class ServerBlockEntity extends BlockEntity {
 		return true;
 	}
 
+	public void setHardDriveModule(ItemStack nextHd) {
+		this.hardDriveModule = nextHd.isEmpty() ? ItemStack.EMPTY : nextHd.copyWithCount(1);
+		syncToClientsAndRegistry();
+	}
+
+	public void setAutoDeleteOldest(boolean autoDeleteOldest) {
+		this.autoDeleteOldest = autoDeleteOldest;
+		syncToClientsAndRegistry();
+	}
+
 	public void applyClusterLayout(BlockPos controllerPos, int width, int height, int depth, boolean isController) {
+		applyNetworkLayout(controllerPos, width, height, depth, width * height * depth, false, isController);
+	}
+
+	public void applyNetworkLayout(
+			BlockPos controllerPos,
+			int width,
+			int height,
+			int depth,
+			int totalCount,
+			boolean wired,
+			boolean isController
+	) {
 		boolean changed = !controllerPos.equals(this.controllerPos)
 				|| this.clusterWidth != width
 				|| this.clusterHeight != height
 				|| this.clusterDepth != depth
+				|| this.totalClusterCount != totalCount
+				|| this.wiredCluster != wired
 				|| this.isController != isController;
 		this.controllerPos = controllerPos;
 		this.clusterWidth = Math.max(1, width);
 		this.clusterHeight = Math.max(1, height);
 		this.clusterDepth = Math.max(1, depth);
+		this.totalClusterCount = Math.max(1, totalCount);
+		this.wiredCluster = wired;
 		this.isController = isController;
 		if (changed) {
 			syncToClientsAndRegistry();
@@ -305,6 +377,8 @@ public class ServerBlockEntity extends BlockEntity {
 		return !networkModule.isEmpty()
 				|| !videoModule.isEmpty()
 				|| !audioModule.isEmpty()
+				|| !hardDriveModule.isEmpty()
+				|| autoDeleteOldest
 				|| !powered
 				|| (password != null && !password.isEmpty())
 				|| !"Server-01".equals(serverName);
@@ -319,9 +393,11 @@ public class ServerBlockEntity extends BlockEntity {
 		this.powered = source.powered;
 		this.password = source.password;
 		this.hasPasswordClient = !this.password.isEmpty();
+		this.autoDeleteOldest = source.autoDeleteOldest;
 		this.networkModule = source.networkModule.isEmpty() ? ItemStack.EMPTY : source.networkModule.copy();
 		this.videoModule = source.videoModule.isEmpty() ? ItemStack.EMPTY : source.videoModule.copy();
 		this.audioModule = source.audioModule.isEmpty() ? ItemStack.EMPTY : source.audioModule.copy();
+		this.hardDriveModule = source.hardDriveModule.isEmpty() ? ItemStack.EMPTY : source.hardDriveModule.copy();
 		syncToClientsAndRegistry();
 	}
 
@@ -329,6 +405,8 @@ public class ServerBlockEntity extends BlockEntity {
 		this.networkModule = ItemStack.EMPTY;
 		this.videoModule = ItemStack.EMPTY;
 		this.audioModule = ItemStack.EMPTY;
+		this.hardDriveModule = ItemStack.EMPTY;
+		this.autoDeleteOldest = false;
 		this.password = "";
 		this.hasPasswordClient = false;
 	}
@@ -347,7 +425,9 @@ public class ServerBlockEntity extends BlockEntity {
 						getClusterServerCount(),
 						getClusterSizeLabel(),
 						powered,
-						getPassword()
+						getPassword(),
+						getHardDriveTier().orElse(null),
+						autoDeleteOldest
 				);
 			} else {
 				// Non-controller cluster blocks never register duplicate server entries
@@ -387,10 +467,13 @@ public class ServerBlockEntity extends BlockEntity {
 		output.putInt("ClusterW", clusterWidth);
 		output.putInt("ClusterH", clusterHeight);
 		output.putInt("ClusterD", clusterDepth);
+		output.putInt("TotalClusterCount", totalClusterCount);
+		output.putBoolean("WiredCluster", wiredCluster);
 		output.putBoolean("IsController", isController);
 		output.store("ServerId", UUIDUtil.CODEC, getServerId());
 		output.putString("ServerName", serverName);
 		output.putBoolean("Powered", powered);
+		output.putBoolean("AutoDeleteOldest", autoDeleteOldest);
 		if (password != null && !password.isEmpty()) {
 			output.putString("ServerPassword", password);
 		}
@@ -403,6 +486,9 @@ public class ServerBlockEntity extends BlockEntity {
 		if (!audioModule.isEmpty()) {
 			output.store("AudioModule", ItemStack.CODEC, audioModule);
 		}
+		if (!hardDriveModule.isEmpty()) {
+			output.store("HardDriveModule", ItemStack.CODEC, hardDriveModule);
+		}
 	}
 
 	@Override
@@ -412,10 +498,13 @@ public class ServerBlockEntity extends BlockEntity {
 		this.clusterWidth = Math.max(1, input.getIntOr("ClusterW", 1));
 		this.clusterHeight = Math.max(1, input.getIntOr("ClusterH", 1));
 		this.clusterDepth = Math.max(1, input.getIntOr("ClusterD", 1));
+		this.totalClusterCount = Math.max(1, input.getIntOr("TotalClusterCount", this.clusterWidth * this.clusterHeight * this.clusterDepth));
+		this.wiredCluster = input.getBooleanOr("WiredCluster", false);
 		this.isController = input.getBooleanOr("IsController", true);
 		this.serverId = input.read("ServerId", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
 		this.serverName = input.getStringOr("ServerName", "Server-01");
 		this.powered = input.getBooleanOr("Powered", true);
+		this.autoDeleteOldest = input.getBooleanOr("AutoDeleteOldest", false);
 		if (input.getBooleanOr("IsClientSync", false)) {
 			this.password = "";
 			this.hasPasswordClient = input.getBooleanOr("HasPassword", false);
@@ -426,6 +515,7 @@ public class ServerBlockEntity extends BlockEntity {
 		this.networkModule = input.read("NetModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		this.videoModule = input.read("VideoModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		this.audioModule = input.read("AudioModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+		this.hardDriveModule = input.read("HardDriveModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		LOADED_SERVERS.add(this);
 	}
 

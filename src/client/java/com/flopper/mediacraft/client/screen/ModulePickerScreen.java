@@ -2,9 +2,11 @@ package com.flopper.mediacraft.client.screen;
 
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.HardDriveTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
+import com.flopper.mediacraft.item.HardDriveModuleItem;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,7 +31,8 @@ public class ModulePickerScreen extends Screen implements LiveRefreshableScreen 
 	public enum ModuleKind {
 		VIDEO("Video Module"),
 		AUDIO("Audio Module"),
-		INTERNET("Internet Module");
+		INTERNET("Internet Module"),
+		HARD_DRIVE("Hard Drive Module");
 
 		private final String title;
 
@@ -102,6 +105,7 @@ public class ModulePickerScreen extends Screen implements LiveRefreshableScreen 
 			case VIDEO -> stack.getItem() instanceof VideoUpgradeModuleItem;
 			case AUDIO -> stack.getItem() instanceof AudioUpgradeModuleItem;
 			case INTERNET -> stack.getItem() instanceof InternetUpgradeModuleItem;
+			case HARD_DRIVE -> stack.getItem() instanceof HardDriveModuleItem;
 		};
 	}
 
@@ -126,6 +130,9 @@ public class ModulePickerScreen extends Screen implements LiveRefreshableScreen 
 			} else if (s.getItem() instanceof InternetUpgradeModuleItem im) {
 				InternetQualityTier it = im.getTier();
 				spec = it.getDisplayName() + " (" + it.formatSpec() + ")";
+			} else if (s.getItem() instanceof HardDriveModuleItem hdm) {
+				HardDriveTier hdt = hdm.getTier();
+				spec = hdt.getDisplayName() + " (" + hdt.formatSpec() + ")";
 			}
 			String label = "[Slot " + i + "] " + spec + (ok ? "" : " [Tier Mismatch]");
 			list.add(new InvChoice(i, s, label, ok));

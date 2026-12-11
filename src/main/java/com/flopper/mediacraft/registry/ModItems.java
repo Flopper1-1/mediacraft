@@ -2,6 +2,7 @@ package com.flopper.mediacraft.registry;
 
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.HardDriveTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.ModDataComponents;
 import com.flopper.mediacraft.core.ModDataComponents.AudioDiscData;
@@ -15,8 +16,11 @@ import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
 import com.flopper.mediacraft.item.BodycamItem;
 import com.flopper.mediacraft.item.CustomMusicDiscItem;
 import com.flopper.mediacraft.item.FlashDriveItem;
+import com.flopper.mediacraft.item.HardDriveModuleItem;
 import com.flopper.mediacraft.item.HeadphonesItem;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
+import com.flopper.mediacraft.item.PermitItem;
+import com.flopper.mediacraft.item.PermitItem.PermitType;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.item.PortableMusicPlayerItem;
 import com.flopper.mediacraft.item.PrintedPhotoItem;
@@ -78,6 +82,12 @@ public final class ModItems {
 	public static final Item MONITOR = registerBlockItem("monitor", ModBlocks.MONITOR);
 	public static final Item SERVER = registerBlockItem("server", ModBlocks.SERVER);
 	public static final Item WIRELESS_ACCESS_POINT = registerBlockItem("wireless_access_point", ModBlocks.WIRELESS_ACCESS_POINT);
+	public static final Item WIRE = registerBlockItem("wire", ModBlocks.WIRE);
+
+	public static final Item PREMISES_PERMIT = register("premises_permit",
+			p -> new PermitItem(p.stacksTo(1), PermitType.PREMISES));
+	public static final Item CONSTRUCTION_PERMIT = register("construction_permit",
+			p -> new PermitItem(p.stacksTo(1), PermitType.CONSTRUCTION));
 
 	// Audio Upgrade Modules
 	public static final Item AUDIO_MODULE_COPPER = registerAudioModule("audio_module_copper", AudioQualityTier.COPPER);
@@ -99,6 +109,13 @@ public final class ModItems {
 	public static final Item INTERNET_MODULE_GOLD = registerInternetModule("internet_module_gold", InternetQualityTier.GOLD);
 	public static final Item INTERNET_MODULE_DIAMOND = registerInternetModule("internet_module_diamond", InternetQualityTier.DIAMOND);
 	public static final Item INTERNET_MODULE_NETHERITE = registerInternetModule("internet_module_netherite", InternetQualityTier.NETHERITE);
+
+	// Server Hard Drive Modules (Shared Server Video Storage)
+	public static final Item HARD_DRIVE_COPPER = registerHardDriveModule("hard_drive_copper", HardDriveTier.COPPER);
+	public static final Item HARD_DRIVE_IRON = registerHardDriveModule("hard_drive_iron", HardDriveTier.IRON);
+	public static final Item HARD_DRIVE_GOLD = registerHardDriveModule("hard_drive_gold", HardDriveTier.GOLD);
+	public static final Item HARD_DRIVE_DIAMOND = registerHardDriveModule("hard_drive_diamond", HardDriveTier.DIAMOND);
+	public static final Item HARD_DRIVE_NETHERITE = registerHardDriveModule("hard_drive_netherite", HardDriveTier.NETHERITE);
 
 	public static final ResourceKey<CreativeModeTab> MEDIACRAFT_TAB_KEY =
 			ResourceKey.create(Registries.CREATIVE_MODE_TAB, MediaCraftMod.id("mediacraft_tab"));
@@ -122,6 +139,9 @@ public final class ModItems {
 						output.accept(MONITOR);
 						output.accept(SERVER);
 						output.accept(WIRELESS_ACCESS_POINT);
+						output.accept(WIRE);
+						output.accept(PREMISES_PERMIT);
+						output.accept(CONSTRUCTION_PERMIT);
 						output.accept(AUDIO_MODULE_COPPER);
 						output.accept(AUDIO_MODULE_IRON);
 						output.accept(AUDIO_MODULE_GOLD);
@@ -137,6 +157,11 @@ public final class ModItems {
 						output.accept(INTERNET_MODULE_GOLD);
 						output.accept(INTERNET_MODULE_DIAMOND);
 						output.accept(INTERNET_MODULE_NETHERITE);
+						output.accept(HARD_DRIVE_COPPER);
+						output.accept(HARD_DRIVE_IRON);
+						output.accept(HARD_DRIVE_GOLD);
+						output.accept(HARD_DRIVE_DIAMOND);
+						output.accept(HARD_DRIVE_NETHERITE);
 					})
 					.build()
 	);
@@ -154,6 +179,10 @@ public final class ModItems {
 
 	private static Item registerInternetModule(String name, InternetQualityTier tier) {
 		return register(name, p -> new InternetUpgradeModuleItem(p.stacksTo(1), tier));
+	}
+
+	private static Item registerHardDriveModule(String name, HardDriveTier tier) {
+		return register(name, p -> new HardDriveModuleItem(p.stacksTo(1), tier));
 	}
 
 	private static Item registerBlockItem(String name, Block block) {

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "MMM",
+    "RCR",
+    "MMM"
+  ],
+  "key": {
+    "M": "minecraft:copper_ingot",
+    "R": "minecraft:redstone",
+    "C": "mediacraft:flash_drive"
+  },
+  "result": {
+    "id": "mediacraft:hard_drive_copper"
+  }
+}

@@ -2,6 +2,7 @@ package com.flopper.mediacraft.block;
 
 import com.flopper.mediacraft.core.ManufacturerIdHelper;
 import com.flopper.mediacraft.network.MediaNetworkState;
+import com.flopper.mediacraft.network.SecurityCameraChunkManager;
 import com.flopper.mediacraft.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,8 +60,9 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 	@Override
 	public void setLevel(Level level) {
 		super.setLevel(level);
-		if (!level.isClientSide()) {
+		if (level instanceof ServerLevel sl) {
 			pushToServerRegistry();
+			SecurityCameraChunkManager.setCameraChunkLoaded(sl, worldPosition, active);
 		}
 	}
 
@@ -178,6 +180,9 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 		this.zoom = Math.max(1.0f, Math.min(4.0f, zoom));
 		this.recordAudio16kbps = recordAudio16kbps;
 		this.recording = recording && !insertedFlashDrive.isEmpty();
+		if (level instanceof ServerLevel sl) {
+			SecurityCameraChunkManager.setCameraChunkLoaded(sl, worldPosition, active);
+		}
 		syncToClients();
 	}
 

@@ -3,6 +3,7 @@ package com.flopper.mediacraft.client.screen;
 import com.flopper.mediacraft.block.ServerBlockEntity;
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.AudioQualityTier;
+import com.flopper.mediacraft.core.HardDriveTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.network.MediaNetworkState.ConnectedDevice;
@@ -32,8 +33,10 @@ import java.util.UUID;
 public class ServerScreen extends Screen implements LiveRefreshableScreen {
 	private final BlockPos pos;
 	private EditBox nameBox;
+	private EditBox currentPasswordBox;
 	private EditBox passwordBox;
 	private String savedName = null;
+	private String savedCurrentPass = "";
 	private String savedPassInput = "";
 	private boolean bannedTab = false;
 	private int page = 0;
@@ -67,6 +70,9 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 		if (this.nameBox != null) {
 			this.savedName = this.nameBox.getValue();
 		}
+		if (this.currentPasswordBox != null) {
+			this.savedCurrentPass = this.currentPasswordBox.getValue();
+		}
 		if (this.passwordBox != null) {
 			this.savedPassInput = this.passwordBox.getValue();
 		}
@@ -78,7 +84,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 
-		this.nameBox = new EditBox(this.font, cx - 190, top + 14, 120, 18, Component.literal("Server Name"));
+		this.nameBox = new EditBox(this.font, cx - 190, top + 14, 102, 18, Component.literal("Server Name"));
 		this.nameBox.setMaxLength(32);
 		this.nameBox.setValue(savedName != null ? savedName : (sbe != null ? sbe.getServerName() : "Server-01"));
 		this.addRenderableWidget(this.nameBox);
@@ -88,56 +94,98 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			ClientPlayNetworking.send(new UpdateServerC2SPayload(
 					pos, UpdateServerC2SPayload.ACTION_RENAME, -1, savedName, Optional.empty()
 			));
-		}).bounds(cx - 66, top + 14, 52, 18).build());
+		}).bounds(cx - 84, top + 14, 48, 18).build());
 
 		boolean isOn = sbe == null || sbe.isPowered();
 		this.addRenderableWidget(Button.builder(
-				Component.literal(isOn ? "Power: ON" : "Power: OFF"),
+				Component.literal(isOn ? "Power:ON" : "Power:OFF"),
 				b -> ClientPlayNetworking.send(new UpdateServerC2SPayload(
 						pos, UpdateServerC2SPayload.ACTION_TOGGLE_POWER, -1, "", Optional.empty()
 				))
-		).bounds(cx - 10, top + 14, 76, 18).build());
+		).bounds(cx - 34, top + 14, 62, 18).build());
 
 		this.addRenderableWidget(Button.builder(
-				Component.literal(bannedTab ? "Tab: Banned" : "Tab: Devices"),
+				Component.literal(bannedTab ? "Tab:Ban" : "Tab:Devs"),
 				b -> {
 					bannedTab = !bannedTab;
 					page = 0;
 					init();
 				}
-		).bounds(cx + 70, top + 14, 120, 18).build());
+		).bounds(cx + 30, top + 14, 64, 18).build());
 
-		// Password row
-		this.passwordBox = new EditBox(this.font, cx - 190, top + 36, 174, 18, Component.literal("Password"));
-		this.passwordBox.setMaxLength(32);
-		this.passwordBox.setValue(savedPassInput);
-		this.passwordBox.setHint(Component.literal("New password (or Clear)..."));
-		this.addRenderableWidget(this.passwordBox);
+		this.addRenderableWidget(Button.builder(Component.literal("Storage"), b -> {
+			if (minecraft != null && sbe != null) {
+				minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId()));
+			}
+		}).bounds(cx + 96, top + 14, 94, 18).build());
 
-		this.addRenderableWidget(Button.builder(Component.literal("Set Password"), b -> {
-			savedPassInput = passwordBox.getValue();
-			ClientPlayNetworking.send(new UpdateServerC2SPayload(
-					pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, savedPassInput, Optional.empty()
-			));
-		}).bounds(cx - 12, top + 36, 98, 18).build());
+		// Password row (requires Current Password when Server already has one set)
+		boolean lockedNow = sbe != null && sbe.hasPassword();
+		if (lockedNow) {
+			this.currentPasswordBox = new EditBox(this.font, cx - 190, top + 36, 98, 18, Component.literal("Current Pass"));
+			this.currentPasswordBox.setMaxLength(32);
+			this.currentPasswordBox.setValue(savedCurrentPass);
+			this.currentPasswordBox.setHint(Component.literal("Current pass..."));
+			this.addRenderableWidget(this.currentPasswordBox);
 
-		this.addRenderableWidget(Button.builder(Component.literal("Clear Pass"), b -> {
-			passwordBox.setValue("");
-			savedPassInput = "";
-			ClientPlayNetworking.send(new UpdateServerC2SPayload(
-					pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, "", Optional.empty()
-			));
-		}).bounds(cx + 90, top + 36, 100, 18).build());
+			this.passwordBox = new EditBox(this.font, cx - 88, top + 36, 128, 18, Component.literal("New Password"));
+			this.passwordBox.setMaxLength(32);
+			this.passwordBox.setValue(savedPassInput);
+			this.passwordBox.setHint(Component.literal("New password..."));
+			this.addRenderableWidget(this.passwordBox);
 
-		// Module Pickers Row
-		this.addRenderableWidget(Button.builder(Component.literal("Pick Net Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.INTERNET))
-				.bounds(cx - 190, top + 58, 122, 18).build());
+			this.addRenderableWidget(Button.builder(Component.literal("Change Pass"), b -> {
+				savedCurrentPass = currentPasswordBox.getValue();
+				savedPassInput = passwordBox.getValue();
+				ClientPlayNetworking.send(new UpdateServerC2SPayload(
+						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, savedPassInput, Optional.empty(), savedCurrentPass
+				));
+			}).bounds(cx + 44, top + 36, 84, 18).build());
 
-		this.addRenderableWidget(Button.builder(Component.literal("Pick Video Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.VIDEO))
-				.bounds(cx - 64, top + 58, 122, 18).build());
+			this.addRenderableWidget(Button.builder(Component.literal("Clear"), b -> {
+				savedCurrentPass = currentPasswordBox.getValue();
+				passwordBox.setValue("");
+				savedPassInput = "";
+				ClientPlayNetworking.send(new UpdateServerC2SPayload(
+						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, "", Optional.empty(), savedCurrentPass
+				));
+			}).bounds(cx + 132, top + 36, 58, 18).build());
+		} else {
+			this.currentPasswordBox = null;
+			this.passwordBox = new EditBox(this.font, cx - 190, top + 36, 174, 18, Component.literal("Password"));
+			this.passwordBox.setMaxLength(32);
+			this.passwordBox.setValue(savedPassInput);
+			this.passwordBox.setHint(Component.literal("New password (optional)..."));
+			this.addRenderableWidget(this.passwordBox);
 
-		this.addRenderableWidget(Button.builder(Component.literal("Pick Audio Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.AUDIO))
-				.bounds(cx + 62, top + 58, 128, 18).build());
+			this.addRenderableWidget(Button.builder(Component.literal("Set Password"), b -> {
+				savedPassInput = passwordBox.getValue();
+				ClientPlayNetworking.send(new UpdateServerC2SPayload(
+						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, savedPassInput, Optional.empty(), ""
+				));
+			}).bounds(cx - 12, top + 36, 98, 18).build());
+
+			this.addRenderableWidget(Button.builder(Component.literal("Clear Pass"), b -> {
+				passwordBox.setValue("");
+				savedPassInput = "";
+				ClientPlayNetworking.send(new UpdateServerC2SPayload(
+						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, "", Optional.empty(), ""
+				));
+			}).bounds(cx + 90, top + 36, 100, 18).build());
+		}
+
+		// Module Pickers Row (Net, Video, Audio, Hard Drive)
+		this.addRenderableWidget(Button.builder(Component.literal("Net Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.INTERNET))
+				.bounds(cx - 190, top + 58, 92, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Video Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.VIDEO))
+				.bounds(cx - 94, top + 58, 92, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Audio Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.AUDIO))
+				.bounds(cx + 2, top + 58, 92, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Hard Drive"), b -> openModulePicker(ModulePickerScreen.ModuleKind.HARD_DRIVE))
+				.bounds(cx + 98, top + 58, 92, 18).build());
 
 		// Device / Ban List (4 rows per page)
 		int listTop = top + 114;
@@ -222,6 +270,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			case INTERNET -> UpdateServerC2SPayload.ACTION_SWAP_NET_MODULE;
 			case VIDEO -> UpdateServerC2SPayload.ACTION_SWAP_VIDEO_MODULE;
 			case AUDIO -> UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE;
+			case HARD_DRIVE -> UpdateServerC2SPayload.ACTION_SWAP_HARD_DRIVE;
 		};
 		minecraft.gui.setScreen(new ModulePickerScreen(
 				this,
@@ -234,6 +283,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 						case INTERNET -> cur.getNetworkModule();
 						case VIDEO -> cur.getVideoModule();
 						case AUDIO -> cur.getAudioModule();
+						case HARD_DRIVE -> cur.getHardDriveModule();
 					};
 				},
 				() -> {
@@ -243,11 +293,16 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 						return cur.getNetworkTier().map(t -> "Net: " + t.getDisplayName() + " (Max " + cur.getEffectiveMaxDevices() + " devs)")
 								.orElse("Net: None (Insert any Internet Module)");
 					}
+					if (kind == ModulePickerScreen.ModuleKind.HARD_DRIVE) {
+						return cur.getHardDriveTier().map(h -> "HDD: " + h.getDisplayName()
+										+ " (" + (cur.getEffectiveMaxStorageMs() / 60_000L) + " min max)")
+								.orElse("HDD: None (Enables flash-less storage)");
+					}
 					return cur.getNetworkTier()
 							.map(t -> "Must match Server tier: " + t.getDisplayName())
 							.orElse("Insert a Server Network Module first!");
 				},
-				kind == ModulePickerScreen.ModuleKind.INTERNET ? null : () -> {
+				(kind == ModulePickerScreen.ModuleKind.INTERNET || kind == ModulePickerScreen.ModuleKind.HARD_DRIVE) ? null : () -> {
 					ServerBlockEntity cur = getServerBe();
 					return cur != null ? cur.getNetworkTier().orElse(null) : null;
 				},
@@ -316,9 +371,13 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 		gui.centeredText(this.font, netStr, cx, top + 80, netColor);
 
 		boolean locked = sbe != null && sbe.hasPassword();
-		String modStr = "Video: " + vt.map(VideoQualityTier::getDisplayName).orElse("None")
-				+ " | Audio: " + at.map(AudioQualityTier::getDisplayName).orElse("None")
-				+ " | Pass: " + (locked ? "LOCKED" : "Open");
+		Optional<HardDriveTier> hdt = sbe != null ? sbe.getHardDriveTier() : Optional.empty();
+		String hddStr = hdt.map(h -> h.getDisplayName() + " " + (sbe.getEffectiveMaxStorageMs() / 60_000L) + "m")
+				.orElse("None");
+		String modStr = "Vid:" + vt.map(VideoQualityTier::getDisplayName).orElse("None")
+				+ " | Aud:" + at.map(AudioQualityTier::getDisplayName).orElse("None")
+				+ " | HDD:" + hddStr
+				+ " | Pass:" + (locked ? "LOCK" : "Open");
 		gui.centeredText(this.font, modStr, cx, top + 92, locked ? 0xFFFFCC66 : 0xFFAAFFAA);
 
 		String listTitle = bannedTab ? "Banned Devices:" : "Connected Devices:";

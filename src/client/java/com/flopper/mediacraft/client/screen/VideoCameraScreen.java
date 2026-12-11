@@ -219,7 +219,35 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Insert / Eject Drive"),
 				b -> swapDrive()
-		).bounds(cx - 190, top + 28, 180, 18).build());
+		).bounds(cx - 190, top + 28, 126, 18).build());
+
+		DeviceLinkData topLink = DeviceSlotHelper.readLinkData(getCamera());
+		this.addRenderableWidget(Button.builder(
+				Component.literal("Storage: " + (topLink.useServerStorage() ? "Server" : "Drive")),
+				b -> {
+					ClientPlayNetworking.send(buildPayload(VideoCameraActionC2SPayload.ACTION_TOGGLE_STORAGE_MODE, -1));
+					boolean cur = DeviceSlotHelper.readLinkData(getCamera()).useServerStorage();
+					b.setMessage(Component.literal("Storage: " + (!cur ? "Server" : "Drive")));
+				}
+		).bounds(cx - 60, top + 28, 122, 18).build());
+
+		this.addRenderableWidget(Button.builder(
+				Component.literal("Surf Server"),
+				b -> {
+					DeviceLinkData curLink = DeviceSlotHelper.readLinkData(getCamera());
+					if (curLink.linkedServerId().isEmpty()) {
+						statusMessage = "Link a Server first to surf Server videos!";
+						statusError = true;
+						return;
+					}
+					if (minecraft != null) {
+						minecraft.gui.setScreen(ServerVideoBrowserScreen.forVideoCamera(
+								this, hand, curLink.linkedServerId().get(),
+								!VideoCameraItem.getFlashDrive(getCamera()).isEmpty()
+						));
+					}
+				}
+		).bounds(cx + 66, top + 28, 124, 18).build());
 
 		FlashDriveData fd = getDriveData();
 		this.driveNameBox = new EditBox(this.font, cx - 190, top + 50, 250, 18, Component.literal("Flash Drive Name"));
@@ -866,6 +894,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 			case VIDEO -> VideoCameraActionC2SPayload.ACTION_SWAP_VIDEO_MODULE;
 			case AUDIO -> VideoCameraActionC2SPayload.ACTION_SWAP_AUDIO_MODULE;
 			case INTERNET -> VideoCameraActionC2SPayload.ACTION_SWAP_INTERNET_MODULE;
+			case HARD_DRIVE -> throw new IllegalArgumentException("Hard Drives only install on Servers");
 		};
 		minecraft.gui.setScreen(new ModulePickerScreen(
 				this,
@@ -875,6 +904,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 					case VIDEO -> VideoCameraItem.getVideoModuleStack(getCamera());
 					case AUDIO -> VideoCameraItem.getAudioModuleStack(getCamera());
 					case INTERNET -> VideoCameraItem.getInternetModuleStack(getCamera());
+					case HARD_DRIVE -> ItemStack.EMPTY;
 				},
 				() -> switch (kind) {
 					case VIDEO -> VideoCameraItem.getVideoTier(getCamera())
@@ -886,6 +916,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 					case INTERNET -> VideoCameraItem.getInternetTier(getCamera())
 							.map(t -> "Effective: " + t.getDisplayName() + " (" + t.formatSpec() + ")")
 							.orElse("Effective Internet: NONE");
+					case HARD_DRIVE -> "N/A";
 				},
 				null,
 				() -> DeviceSlotHelper.readLinkData(getCamera()).moduleSourceMode(),

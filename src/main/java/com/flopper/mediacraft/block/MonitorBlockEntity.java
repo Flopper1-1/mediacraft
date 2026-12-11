@@ -52,6 +52,8 @@ public class MonitorBlockEntity extends BlockEntity {
 	private ItemStack insertedFlashDrive = ItemStack.EMPTY;
 	// Monitors always start with NO Internet Module installed (never Copper by default)
 	private ItemStack insertedInternetModule = ItemStack.EMPTY;
+	private Optional<UUID> serverVideoMediaId = Optional.empty();
+	private String serverVideoTitle = "";
 	private boolean videoPlaying = false;
 	private boolean videoLooping = true;
 	private boolean alternateClips = false;
@@ -270,6 +272,30 @@ public class MonitorBlockEntity extends BlockEntity {
 		}
 	}
 
+	public Optional<UUID> getServerVideoMediaId() {
+		return serverVideoMediaId != null ? serverVideoMediaId : Optional.empty();
+	}
+
+	public String getServerVideoTitle() {
+		return serverVideoTitle != null ? serverVideoTitle : "";
+	}
+
+	public void setPlayingServerVideo(Optional<UUID> mediaId, String title) {
+		this.serverVideoMediaId = mediaId != null ? mediaId : Optional.empty();
+		this.serverVideoTitle = (this.serverVideoMediaId.isPresent() && title != null) ? title : "";
+		if (this.serverVideoMediaId.isPresent()) {
+			this.linkedCameraPos = Optional.empty();
+			this.linkedCameraDim = Optional.empty();
+			this.linkedVideoCameraId = Optional.empty();
+			this.linkedVideoCameraLabel = "";
+			this.videoPlaying = true;
+			this.videoLooping = true;
+		} else if (this.insertedFlashDrive.isEmpty()) {
+			this.videoPlaying = false;
+		}
+		syncToClients();
+	}
+
 	public void setLinkedCameraPos(Optional<BlockPos> cameraPos) {
 		setLinkedCamera(cameraPos, Optional.empty());
 	}
@@ -280,6 +306,8 @@ public class MonitorBlockEntity extends BlockEntity {
 		if (this.linkedCameraPos.isPresent()) {
 			this.linkedVideoCameraId = Optional.empty();
 			this.linkedVideoCameraLabel = "";
+			this.serverVideoMediaId = Optional.empty();
+			this.serverVideoTitle = "";
 			this.videoPlaying = false;
 		}
 		syncToClients();
@@ -291,6 +319,8 @@ public class MonitorBlockEntity extends BlockEntity {
 		if (this.linkedVideoCameraId.isPresent()) {
 			this.linkedCameraPos = Optional.empty();
 			this.linkedCameraDim = Optional.empty();
+			this.serverVideoMediaId = Optional.empty();
+			this.serverVideoTitle = "";
 			this.videoPlaying = false;
 		}
 		syncToClients();
@@ -298,6 +328,13 @@ public class MonitorBlockEntity extends BlockEntity {
 
 	public void setLinkedServerId(Optional<UUID> serverId) {
 		this.linkedServerId = serverId != null ? serverId : Optional.empty();
+		if (this.linkedServerId.isEmpty() && this.serverVideoMediaId.isPresent()) {
+			this.serverVideoMediaId = Optional.empty();
+			this.serverVideoTitle = "";
+			if (this.insertedFlashDrive.isEmpty()) {
+				this.videoPlaying = false;
+			}
+		}
 		this.cachedRedstoneCam = null;
 		this.cachedRedstoneTimeMs = 0L;
 		syncToClients();
@@ -305,7 +342,7 @@ public class MonitorBlockEntity extends BlockEntity {
 
 	public void setInsertedFlashDrive(ItemStack drive) {
 		this.insertedFlashDrive = drive.isEmpty() ? ItemStack.EMPTY : drive.copyWithCount(1);
-		if (this.insertedFlashDrive.isEmpty()) {
+		if (this.insertedFlashDrive.isEmpty() && this.serverVideoMediaId.isEmpty()) {
 			this.videoPlaying = false;
 		}
 		syncToClients();
@@ -319,7 +356,7 @@ public class MonitorBlockEntity extends BlockEntity {
 	}
 
 	public void setVideoPlayback(boolean playing, boolean looping) {
-		this.videoPlaying = playing && !this.insertedFlashDrive.isEmpty();
+		this.videoPlaying = playing && (!this.insertedFlashDrive.isEmpty() || this.serverVideoMediaId.isPresent());
 		this.videoLooping = looping;
 		if (this.videoPlaying) {
 			this.linkedCameraPos = Optional.empty();
@@ -340,6 +377,7 @@ public class MonitorBlockEntity extends BlockEntity {
 				|| !insertedInternetModule.isEmpty()
 				|| linkedCameraPos.isPresent()
 				|| linkedVideoCameraId.isPresent()
+				|| serverVideoMediaId.isPresent()
 				|| linkedServerId.isPresent();
 	}
 
@@ -351,6 +389,8 @@ public class MonitorBlockEntity extends BlockEntity {
 		this.linkedCameraDim = source.linkedCameraDim;
 		this.linkedVideoCameraId = source.linkedVideoCameraId;
 		this.linkedVideoCameraLabel = source.linkedVideoCameraLabel;
+		this.serverVideoMediaId = source.serverVideoMediaId;
+		this.serverVideoTitle = source.serverVideoTitle;
 		this.linkedServerId = source.linkedServerId;
 		this.monitorName = source.getMonitorName();
 		this.manufacturerId = source.getManufacturerId();
@@ -361,7 +401,7 @@ public class MonitorBlockEntity extends BlockEntity {
 		this.insertedInternetModule = source.insertedInternetModule.isEmpty()
 				? ItemStack.EMPTY
 				: source.insertedInternetModule.copy();
-		this.videoPlaying = source.videoPlaying && !this.insertedFlashDrive.isEmpty();
+		this.videoPlaying = source.videoPlaying && (!this.insertedFlashDrive.isEmpty() || this.serverVideoMediaId.isPresent());
 		this.videoLooping = source.videoLooping;
 		this.alternateClips = source.alternateClips;
 		this.cachedRedstoneCam = null;
@@ -373,6 +413,8 @@ public class MonitorBlockEntity extends BlockEntity {
 		this.linkedCameraDim = Optional.empty();
 		this.linkedVideoCameraId = Optional.empty();
 		this.linkedVideoCameraLabel = "";
+		this.serverVideoMediaId = Optional.empty();
+		this.serverVideoTitle = "";
 		this.linkedServerId = Optional.empty();
 		this.insertedFlashDrive = ItemStack.EMPTY;
 		this.insertedInternetModule = ItemStack.EMPTY;
@@ -422,6 +464,10 @@ public class MonitorBlockEntity extends BlockEntity {
 			output.putString("LinkedVideoCamLabel", linkedVideoCameraLabel);
 		}
 		linkedServerId.ifPresent(id -> output.store("LinkedServer", UUIDUtil.CODEC, id));
+		serverVideoMediaId.ifPresent(id -> output.store("ServerVideoId", UUIDUtil.CODEC, id));
+		if (serverVideoTitle != null && !serverVideoTitle.isEmpty()) {
+			output.putString("ServerVideoTitle", serverVideoTitle);
+		}
 		if (!insertedFlashDrive.isEmpty()) {
 			output.store("FlashDrive", ItemStack.CODEC, insertedFlashDrive);
 		}
@@ -449,6 +495,8 @@ public class MonitorBlockEntity extends BlockEntity {
 		this.linkedVideoCameraId = input.read("LinkedVideoCam", UUIDUtil.CODEC);
 		this.linkedVideoCameraLabel = input.getStringOr("LinkedVideoCamLabel", "");
 		this.linkedServerId = input.read("LinkedServer", UUIDUtil.CODEC);
+		this.serverVideoMediaId = input.read("ServerVideoId", UUIDUtil.CODEC);
+		this.serverVideoTitle = input.getStringOr("ServerVideoTitle", "");
 		this.insertedFlashDrive = input.read("FlashDrive", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		this.insertedInternetModule = input.read("InternetModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		this.videoPlaying = input.getBooleanOr("VideoPlaying", false);

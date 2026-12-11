@@ -4,6 +4,7 @@ import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.block.MonitorBlock;
 import com.flopper.mediacraft.block.SecurityCameraBlock;
 import com.flopper.mediacraft.block.ServerBlock;
+import com.flopper.mediacraft.block.WireBlock;
 import com.flopper.mediacraft.block.WirelessAccessPointBlock;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,6 +28,9 @@ public final class ModBlocks {
 
 	public static final Block WIRELESS_ACCESS_POINT = register("wireless_access_point",
 			p -> new WirelessAccessPointBlock(p.strength(1.5F).sound(SoundType.METAL).noOcclusion()));
+
+	public static final Block WIRE = register("wire",
+			p -> new WireBlock(p.strength(0.8F).sound(SoundType.COPPER).noOcclusion()));
 
 	private ModBlocks() {
 	}

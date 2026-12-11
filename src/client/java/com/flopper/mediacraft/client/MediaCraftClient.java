@@ -13,7 +13,9 @@ import com.flopper.mediacraft.client.live.SecurityCameraRecorder;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
 import com.flopper.mediacraft.client.media.ClientMediaPrefetcher;
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
+import com.flopper.mediacraft.client.render.GoldGolemRenderer;
 import com.flopper.mediacraft.client.render.MonitorBlockEntityRenderer;
+import com.flopper.mediacraft.media.McavAsyncWriter;
 import com.flopper.mediacraft.client.render.PhotoFrameEntityRenderer;
 import com.flopper.mediacraft.client.screen.JukeboxScreen;
 import com.flopper.mediacraft.client.screen.MonitorScreen;
@@ -97,6 +99,7 @@ public class MediaCraftClient implements ClientModInitializer {
 		registerNetworking();
 
 		EntityRendererRegistry.register(ModEntities.PHOTO_FRAME, PhotoFrameEntityRenderer::new);
+		EntityRendererRegistry.register(ModEntities.GOLD_GOLEM, GoldGolemRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.MONITOR, MonitorBlockEntityRenderer::new);
 		HudElementRegistry.addLast(MediaCraftMod.id("hud_overlay"), new MediaHudOverlay());
 
@@ -331,30 +334,61 @@ public class MediaCraftClient implements ClientModInitializer {
 					return;
 				}
 				ItemStack cam = mc.player.getItemInHand(hand);
+				var link = com.flopper.mediacraft.item.DeviceSlotHelper.readLinkData(cam);
 				Optional<VideoQualityTier> vTier = VideoCameraItem.getVideoTier(cam);
 				if (vTier.isEmpty()) {
-					var link = com.flopper.mediacraft.item.DeviceSlotHelper.readLinkData(cam);
 					String err = link.linkedServerId().isPresent()
 							? "Cannot record via Server: " + ClientNetworkDirectory.resolveForHeldItem(cam).reason()
 							: "Insert a Video Upgrade Module or connect to a Server with a Video Module!";
 					mc.player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
 					return;
 				}
-				ItemStack drive = VideoCameraItem.getFlashDrive(cam);
-				if (drive.isEmpty()) {
-					mc.player.sendOverlayMessage(
-							Component.literal("Insert a Flash Drive into the Video Camera first!")
-									.withStyle(ChatFormatting.RED)
-					);
-					return;
-				}
-				long remainingMs = FlashDriveItem.getData(drive).remainingDurationMs();
-				if (remainingMs <= 0L) {
-					mc.player.sendOverlayMessage(
-							Component.literal("Inserted Flash Drive is full (20:00 total limit)!")
-									.withStyle(ChatFormatting.RED)
-					);
-					return;
+				long remainingMs;
+				Optional<UUID> targetServerId = Optional.empty();
+				if (link.useServerStorage()) {
+					if (link.linkedServerId().isEmpty()) {
+						mc.player.sendOverlayMessage(Component.literal("Link a Server to record to Server Storage!")
+								.withStyle(ChatFormatting.RED));
+						return;
+					}
+					var resolved = ClientNetworkDirectory.resolveForHeldItem(cam);
+					var srvEntry = ClientNetworkDirectory.getServer(link.linkedServerId().get());
+					if (!resolved.connected() || srvEntry == null) {
+						mc.player.sendOverlayMessage(Component.literal("Server unreachable: " + resolved.reason())
+								.withStyle(ChatFormatting.RED));
+						return;
+					}
+					if (srvEntry.hardDriveTier() == null) {
+						mc.player.sendOverlayMessage(Component.literal("Connected Server has no Hard Drive Module!")
+								.withStyle(ChatFormatting.RED));
+						return;
+					}
+					long srvMax = srvEntry.maxStorageDurationMs();
+					long srvRemaining = srvEntry.remainingStorageDurationMs();
+					if (srvRemaining <= 0L && !srvEntry.autoDeleteOldest) {
+						mc.player.sendOverlayMessage(Component.literal("Server Hard Drive is full (Auto-Delete OFF)!")
+								.withStyle(ChatFormatting.RED));
+						return;
+					}
+					remainingMs = srvEntry.autoDeleteOldest ? Math.min(McavAsyncWriter.MAX_VIDEO_DURATION_MS, Math.max(1000L, srvMax)) : srvRemaining;
+					targetServerId = link.linkedServerId();
+				} else {
+					ItemStack drive = VideoCameraItem.getFlashDrive(cam);
+					if (drive.isEmpty()) {
+						mc.player.sendOverlayMessage(
+								Component.literal("Insert a Flash Drive or switch to Server Storage!")
+										.withStyle(ChatFormatting.RED)
+						);
+						return;
+					}
+					remainingMs = FlashDriveItem.getData(drive).remainingDurationMs();
+					if (remainingMs <= 0L) {
+						mc.player.sendOverlayMessage(
+								Component.literal("Inserted Flash Drive is full (20:00 total limit)!")
+										.withStyle(ChatFormatting.RED)
+						);
+						return;
+					}
 				}
 				VideoCameraData camData = VideoCameraItem.getData(cam);
 				cap.startVideoRecording(
@@ -364,7 +398,8 @@ public class MediaCraftClient implements ClientModInitializer {
 						camData.optMaxHeight(),
 						camData.optMaxFps(),
 						camData.optAudioKbps(),
-						remainingMs
+						remainingMs,
+						targetServerId
 				);
 			}
 		});

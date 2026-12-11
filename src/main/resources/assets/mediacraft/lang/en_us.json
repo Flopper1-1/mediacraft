@@ -72,5 +72,17 @@
   "advancement.mediacraft.mesh_network.description": "Configure a Wireless Access Point to extend reachable device & monitor internet ranges",
   "advancement.mediacraft.cross_dim_stream.title": "Interdimensional Cable",
   "advancement.mediacraft.cross_dim_stream.description": "Stream a live camera feed to a Monitor across dimensions using Diamond or Netherite Internet",
-  "subtitles.mediacraft.block.server.fan": "Server fan hums"
+  "subtitles.mediacraft.block.server.fan": "Server fan hums",
+  "item.mediacraft.wire": "Server Wire",
+  "block.mediacraft.wire": "Server Wire",
+  "item.mediacraft.premises_permit": "Premises Permit",
+  "item.mediacraft.construction_permit": "Construction & Demolition Permit",
+  "item.mediacraft.hard_drive_copper": "Copper Hard Drive Module",
+  "item.mediacraft.hard_drive_iron": "Iron Hard Drive Module",
+  "item.mediacraft.hard_drive_gold": "Gold Hard Drive Module",
+  "item.mediacraft.hard_drive_diamond": "Diamond Hard Drive Module",
+  "item.mediacraft.hard_drive_netherite": "Netherite Hard Drive Module",
+  "entity.mediacraft.gold_golem": "Gold Golem",
+  "entity.minecraft.villager.mediacraft.technician": "Media Technician",
+  "entity.minecraft.villager.mediacraft.mayor": "Village Mayor"
 }

@@ -155,12 +155,26 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 		this.addRenderableWidget(Button.builder(Component.literal(clipLabel), b -> cycleDriveClip(1))
 				.bounds(cx + 128, top + 107, 62, 18).build());
 
-		// Row 3 (top + 128): Full-width live Server Picker button
+		// Row 3 (top + 128): Server Picker + Surf Server Storage
 		String srvBtnLabel = mbe != null
 				? ServerLinkUiHelper.describeServer(mbe.getLinkedServerId(), mbe.getDeviceId(), controllerPos, ServerLinkUiHelper.currentDimId())
 				: "Server: None (Pick)";
 		this.addRenderableWidget(Button.builder(Component.literal(srvBtnLabel + " [Picker]"), b -> openServerPicker())
-				.bounds(cx - 190, top + 128, 380, 18).build());
+				.bounds(cx - 190, top + 128, 286, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Surf Server"), b -> {
+			MonitorBlockEntity cur = getMonitor();
+			if (cur == null || cur.getLinkedServerId().isEmpty()) {
+				statusMessage = "Connect a Server via Picker first!";
+				statusError = true;
+				return;
+			}
+			if (minecraft != null) {
+				minecraft.gui.setScreen(ServerVideoBrowserScreen.forMonitor(
+						this, controllerPos, cur.getLinkedServerId().get(), !cur.getInsertedFlashDrive().isEmpty()
+				));
+			}
+		}).bounds(cx + 100, top + 128, 90, 18).build());
 
 		// Cameras across all dimensions
 		String localDim = ServerLinkUiHelper.currentDimId();
@@ -441,7 +455,10 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 				: "Net: NONE (Redstone Link Only)";
 
 		boolean hasDrive = mbe != null && !mbe.getInsertedFlashDrive().isEmpty();
-		String statusTop = hasDrive ? "Audio ON | " + netStr : "Audio Muted (No Drive) | " + netStr;
+		String cloudTitle = mbe != null && mbe.getServerVideoMediaId().isPresent()
+				? ("Cloud: " + mbe.getServerVideoTitle() + " | ")
+				: (hasDrive ? "Audio ON | " : "Audio Muted (No Drive) | ");
+		String statusTop = cloudTitle + netStr;
 		gui.centeredText(this.font, statusTop, cx, top + 150, cov.effectiveTier() != null ? 0xFF66EEFF : 0xFFFFCC66);
 
 		if (!statusMessage.isEmpty()) {

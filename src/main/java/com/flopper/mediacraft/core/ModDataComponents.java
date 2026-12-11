@@ -483,7 +483,8 @@ public final class ModDataComponents {
 			Optional<Identifier> streamMonitorDim,
 			boolean liveStreaming,
 			String manufacturerId,
-			int moduleSourceMode
+			int moduleSourceMode,
+			boolean useServerStorage
 	) {
 		public static final int SOURCE_AUTO = 0;
 		public static final int SOURCE_PREFER_SERVER = 1;
@@ -496,7 +497,8 @@ public final class ModDataComponents {
 				Identifier.CODEC.optionalFieldOf("stream_monitor_dim").forGetter(DeviceLinkData::streamMonitorDim),
 				Codec.BOOL.optionalFieldOf("live_streaming", false).forGetter(DeviceLinkData::liveStreaming),
 				Codec.STRING.optionalFieldOf("manufacturer_id", "").forGetter(DeviceLinkData::manufacturerId),
-				Codec.INT.optionalFieldOf("module_source_mode", 0).forGetter(DeviceLinkData::moduleSourceMode)
+				Codec.INT.optionalFieldOf("module_source_mode", 0).forGetter(DeviceLinkData::moduleSourceMode),
+				Codec.BOOL.optionalFieldOf("use_server_storage", false).forGetter(DeviceLinkData::useServerStorage)
 		).apply(inst, DeviceLinkData::new));
 
 		public static final StreamCodec<RegistryFriendlyByteBuf, DeviceLinkData> STREAM_CODEC = StreamCodec.composite(
@@ -507,42 +509,48 @@ public final class ModDataComponents {
 				ByteBufCodecs.BOOL, DeviceLinkData::liveStreaming,
 				ByteBufCodecs.STRING_UTF8, DeviceLinkData::manufacturerId,
 				ByteBufCodecs.VAR_INT, DeviceLinkData::moduleSourceMode,
+				ByteBufCodecs.BOOL, DeviceLinkData::useServerStorage,
 				DeviceLinkData::new
 		);
 
 		public static DeviceLinkData createNew() {
 			return new DeviceLinkData(
 					UUID.randomUUID(), Optional.empty(), Optional.empty(), Optional.empty(), false,
-					ManufacturerIdHelper.generate(), SOURCE_AUTO
+					ManufacturerIdHelper.generate(), SOURCE_AUTO, false
 			);
 		}
 
 		public DeviceLinkData withServer(Optional<UUID> serverId) {
 			return new DeviceLinkData(deviceId, serverId != null ? serverId : Optional.empty(),
-					streamMonitorPos, streamMonitorDim, liveStreaming, ensureMfr(manufacturerId), moduleSourceMode);
+					streamMonitorPos, streamMonitorDim, liveStreaming, ensureMfr(manufacturerId), moduleSourceMode, useServerStorage);
 		}
 
 		public DeviceLinkData withStreamMonitor(Optional<net.minecraft.core.BlockPos> pos, Optional<Identifier> dim, boolean streaming) {
 			return new DeviceLinkData(deviceId, linkedServerId,
 					pos != null ? pos : Optional.empty(),
 					dim != null ? dim : Optional.empty(),
-					streaming, ensureMfr(manufacturerId), moduleSourceMode);
+					streaming, ensureMfr(manufacturerId), moduleSourceMode, useServerStorage);
 		}
 
 		public DeviceLinkData withLiveStreaming(boolean streaming) {
 			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, streaming,
-					ensureMfr(manufacturerId), moduleSourceMode);
+					ensureMfr(manufacturerId), moduleSourceMode, useServerStorage);
 		}
 
 		public DeviceLinkData withManufacturerId(String id) {
 			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, liveStreaming,
-					ManufacturerIdHelper.ensureValid(id), moduleSourceMode);
+					ManufacturerIdHelper.ensureValid(id), moduleSourceMode, useServerStorage);
 		}
 
 		public DeviceLinkData withModuleSourceMode(int mode) {
 			int clamped = Math.max(0, Math.min(2, mode));
 			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, liveStreaming,
-					ensureMfr(manufacturerId), clamped);
+					ensureMfr(manufacturerId), clamped, useServerStorage);
+		}
+
+		public DeviceLinkData withUseServerStorage(boolean serverStorage) {
+			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, liveStreaming,
+					ensureMfr(manufacturerId), moduleSourceMode, serverStorage);
 		}
 
 		public DeviceLinkData ensureManufacturerId() {

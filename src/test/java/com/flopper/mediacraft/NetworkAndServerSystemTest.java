@@ -268,4 +268,30 @@ class NetworkAndServerSystemTest {
 		assertFalse(ManufacturerIdHelper.isValid("SHORT"));
 		assertFalse(ManufacturerIdHelper.isValid("TOOLONG123456"));
 	}
+
+	@Test
+	void wireNetworksMergeSeparatedServersWithoutRequiringAdjacency() {
+		// Two separate 1x1 servers connected across space via aerial wires
+		BlockPos srvA = new BlockPos(0, 64, 0);
+		BlockPos srvB = new BlockPos(5, 68, 0);
+		Set<BlockPos> wires = Set.of(
+				new BlockPos(1, 64, 0), new BlockPos(2, 64, 0),
+				new BlockPos(2, 65, 0), new BlockPos(2, 66, 0),
+				new BlockPos(2, 67, 0), new BlockPos(2, 68, 0),
+				new BlockPos(3, 68, 0), new BlockPos(4, 68, 0)
+		);
+		Set<BlockPos> servers = Set.of(srvA, srvB);
+		var solved = ServerMultiblockHelper.solveWireNetwork(
+				srvA,
+				servers::contains,
+				wires::contains,
+				pos -> pos.equals(srvA) ? Direction.NORTH : Direction.WEST
+		);
+		assertEquals(2, solved.size());
+		assertEquals(2, solved.get(srvA).serverCount());
+		assertTrue(solved.get(srvA).wired());
+		assertEquals(solved.get(srvA).controllerPos(), solved.get(srvB).controllerPos());
+		assertEquals(5, InternetQualityTier.COPPER.getMaxServerDevices(solved.get(srvA).serverCount()));
+		assertTrue(servers.containsAll(solved.keySet()));
+	}
 }

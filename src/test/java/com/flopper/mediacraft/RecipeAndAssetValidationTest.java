@@ -14,7 +14,9 @@ class RecipeAndAssetValidationTest {
 	private static final List<String> ALL_ITEMS = List.of(
 			"portable_music_player", "custom_music_disc", "photo_camera", "photo_paper",
 			"printed_photo", "video_camera", "flash_drive", "bodycam", "headphones",
-			"security_camera", "monitor", "server", "wireless_access_point",
+			"security_camera", "monitor", "server", "wireless_access_point", "wire",
+			"premises_permit", "construction_permit",
+			"hard_drive_copper", "hard_drive_iron", "hard_drive_gold", "hard_drive_diamond", "hard_drive_netherite",
 			"audio_module_copper", "audio_module_iron", "audio_module_gold", "audio_module_diamond", "audio_module_netherite",
 			"video_module_copper", "video_module_iron", "video_module_gold", "video_module_diamond", "video_module_netherite",
 			"internet_module_copper", "internet_module_iron", "internet_module_gold", "internet_module_diamond", "internet_module_netherite"
@@ -23,6 +25,8 @@ class RecipeAndAssetValidationTest {
 	private static final List<String> ITEM_TEXTURES = List.of(
 			"portable_music_player", "custom_music_disc", "photo_camera", "photo_paper",
 			"printed_photo", "video_camera", "flash_drive", "bodycam", "headphones",
+			"wire", "premises_permit", "construction_permit",
+			"hard_drive_copper", "hard_drive_iron", "hard_drive_gold", "hard_drive_diamond", "hard_drive_netherite",
 			"audio_module_copper", "audio_module_iron", "audio_module_gold", "audio_module_diamond", "audio_module_netherite",
 			"video_module_copper", "video_module_iron", "video_module_gold", "video_module_diamond", "video_module_netherite",
 			"internet_module_copper", "internet_module_iron", "internet_module_gold", "internet_module_diamond", "internet_module_netherite"
@@ -30,7 +34,7 @@ class RecipeAndAssetValidationTest {
 
 	private static final List<String> BLOCK_TEXTURES = List.of(
 			"security_camera", "security_camera_lens", "security_camera_back", "monitor_front", "monitor_side",
-			"server_front", "server_front_off", "server_side", "wap_top", "wap_side"
+			"server_front", "server_front_off", "server_side", "wap_top", "wap_side", "wire"
 	);
 
 	private static final List<String> BLOCKS = List.of("security_camera", "monitor", "server", "wireless_access_point");
@@ -38,7 +42,8 @@ class RecipeAndAssetValidationTest {
 	private static final List<String> RECIPES = List.of(
 			"portable_music_player", "custom_music_disc", "photo_camera", "photo_paper",
 			"video_camera", "flash_drive", "bodycam", "bodycam_armor_trim", "headphones",
-			"security_camera", "monitor", "server", "wireless_access_point",
+			"security_camera", "monitor", "server", "wireless_access_point", "wire",
+			"hard_drive_copper", "hard_drive_iron", "hard_drive_gold", "hard_drive_diamond", "hard_drive_netherite",
 			"audio_module_copper", "audio_module_iron", "audio_module_gold", "audio_module_diamond", "audio_module_netherite",
 			"video_module_copper", "video_module_iron", "video_module_gold", "video_module_diamond", "video_module_netherite",
 			"internet_module_copper", "internet_module_iron", "internet_module_gold", "internet_module_diamond", "internet_module_netherite"
@@ -121,6 +126,17 @@ class RecipeAndAssetValidationTest {
 			assertTrue(lang.has("advancement.mediacraft." + adv + ".title"), "Missing adv title: " + adv);
 			assertTrue(lang.has("advancement.mediacraft." + adv + ".description"), "Missing adv description: " + adv);
 		}
+
+		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/blockstates/wire.json")));
+		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/wire_core.json")));
+		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/wire_arm.json")));
+		assertTrue(lang.has("block.mediacraft.wire"), "Missing block.mediacraft.wire translation");
+		assertTrue(lang.has("entity.mediacraft.gold_golem"), "Missing entity.mediacraft.gold_golem translation");
+		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/textures/entity/gold_golem.png")),
+				"Missing gold_golem entity texture");
+		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/tags/worldgen/biome/has_structure/advanced_village.json")));
+		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/worldgen/structure/advanced_village.json")));
+		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/worldgen/structure_set/advanced_villages.json")));
 
 		JsonParser.parseString(Files.readString(res.resolve("fabric.mod.json")));
 		JsonParser.parseString(Files.readString(res.resolve("mediacraft.mixins.json")));

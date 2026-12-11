@@ -67,7 +67,7 @@ public final class MonitorVideoPlaybackManager {
 			if (!(mc.level.getBlockEntity(pos) instanceof MonitorBlockEntity mbe)
 					|| !mbe.isController()
 					|| !mbe.isVideoPlaying()
-					|| mbe.getInsertedFlashDrive().isEmpty()
+					|| (mbe.getInsertedFlashDrive().isEmpty() && mbe.getServerVideoMediaId().isEmpty())
 					|| (s != null && (now - s.lastVisibleMs) > 1500L)) {
 				stop(pos);
 			}
@@ -75,16 +75,24 @@ public final class MonitorVideoPlaybackManager {
 	}
 
 	public static Identifier getCurrentTexture(MonitorBlockEntity mbe) {
-		if (!mbe.isController() || !mbe.isVideoPlaying() || mbe.getInsertedFlashDrive().isEmpty()) {
+		if (!mbe.isController() || !mbe.isVideoPlaying()) {
 			stop(mbe.getBlockPos());
 			return null;
 		}
-		FlashDriveData fd = FlashDriveItem.getData(mbe.getInsertedFlashDrive());
-		if (fd.isBlank() || fd.mediaId().isEmpty()) {
-			stop(mbe.getBlockPos());
-			return null;
+		Optional<UUID> srvMedia = mbe.getServerVideoMediaId();
+		FlashDriveData fd = mbe.getInsertedFlashDrive().isEmpty()
+				? FlashDriveData.BLANK
+				: FlashDriveItem.getData(mbe.getInsertedFlashDrive());
+		UUID id;
+		if (srvMedia.isPresent()) {
+			id = srvMedia.get();
+		} else {
+			if (fd.isBlank() || fd.mediaId().isEmpty()) {
+				stop(mbe.getBlockPos());
+				return null;
+			}
+			id = fd.mediaId().get();
 		}
-		UUID id = fd.mediaId().get();
 		PlaybackSession session = SESSIONS.get(mbe.getBlockPos());
 		if (session == null || !id.equals(session.mediaId)) {
 			stop(mbe.getBlockPos());
@@ -123,7 +131,7 @@ public final class MonitorVideoPlaybackManager {
 		s.lastNanos = now;
 		s.posMs += dtMs;
 		long dur = Math.max(1L, s.reader.getHeader().durationMs());
-		boolean shouldAlternate = mbe.isAlternateClips() && fd.clipCount() > 1;
+		boolean shouldAlternate = mbe.getServerVideoMediaId().isEmpty() && mbe.isAlternateClips() && fd.clipCount() > 1;
 		if (s.posMs >= dur) {
 			if (shouldAlternate) {
 				s.posMs = dur;
@@ -143,7 +151,7 @@ public final class MonitorVideoPlaybackManager {
 			}
 		}
 
-		if (!s.audioStarted && !mbe.getInsertedFlashDrive().isEmpty()
+		if (!s.audioStarted && (!mbe.getInsertedFlashDrive().isEmpty() || mbe.getServerVideoMediaId().isPresent())
 				&& s.reader.getHeader().hasAudio() && s.reader.getHeader().audioTier() != null) {
 			s.audioStarted = true;
 			StreamingOpenAlPlayer.getInstance().playMcavAudio(
