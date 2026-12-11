@@ -6,6 +6,8 @@ import org.joml.Matrix4fc;
 import org.joml.Vector3d;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL15C;
+import org.lwjgl.opengl.GL31C;
 import org.lwjgl.opengl.GL42C;
 import org.lwjgl.opengl.GL43C;
 
@@ -16,15 +18,18 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
  * Runtime reflection bridge to Iris Shaders so MediaCraft avoids shadow-pass overlay glitches
- * AND isolates offscreen Security Camera 3D captures from Iris's main-frame temporal uniforms,
- * camera tracking, and persistent colortex buffers.
+ * AND completely isolates offscreen Security Camera 3D captures from Iris's main-frame
+ * timers, smoothed uniforms, camera tracking, persistent colortex/GlImage textures, and SSBOs.
  */
 public final class IrisCompat {
 	private static final boolean IRIS_LOADED = FabricLoader.getInstance().isModLoaded("iris");
+	private static final long MAX_SSBO_BACKUP_BYTES = 64L * 1024L * 1024L;
+
 	private static volatile boolean initialized = false;
 	private static volatile Object irisApiInstance = null;
 	private static volatile Method isShaderPackInUseMethod = null;
@@ -35,13 +40,14 @@ public final class IrisCompat {
 	private static volatile boolean isolationReflectReady = false;
 	private static volatile Method getPipelineManagerMethod = null;
 	private static volatile Method getPipelineNullableMethod = null;
-	private static volatile Field pmPipelineField = null;
 	private static volatile Class<?> irisRenderingPipelineClass = null;
-	private static volatile Object cachedVanillaPipeline = null;
-	private static volatile boolean vanillaPipelineAttempted = false;
 
 	private static volatile Object frameCounterInstance = null;
 	private static volatile Field frameCounterCountField = null;
+	private static volatile Object timerInstance = null;
+	private static volatile Field timerFrameTimeCounterField = null;
+	private static volatile Field timerLastFrameTimeField = null;
+	private static volatile Field timerLastStartTimeField = null;
 
 	private static volatile Object capturedStateInstance = null;
 	private static volatile Field csGbufferModelViewField = null;
@@ -57,6 +63,10 @@ public final class IrisCompat {
 	private static Object cachedPipeline = null;
 	private static final List<Object> cachedPreviousTrackers = new ArrayList<>();
 	private static Field prevTrackerMatrixField = null;
+	private static final List<Object> cachedSmoothedFloats = new ArrayList<>();
+	private static Field smoothedAccField = null;
+	private static Field smoothedInitField = null;
+
 	private static Object cachedCameraPosTracker = null;
 	private static Field cptShiftField = null;
 	private static Field cptPrevPosField = null;
@@ -64,14 +74,20 @@ public final class IrisCompat {
 	private static Field cptPrevUnshiftedField = null;
 	private static Field cptCurrUnshiftedField = null;
 
-	// Persistent (clear == false) render target backup textures keyed by Iris GL texture id
+	// Persistent render target textures & SSBO backups keyed by Iris GPU handle ID
 	private static final Map<Integer, BackupTexture> BACKUP_TEXTURES = new java.util.HashMap<>();
+	private static final Map<Integer, BackupSsbo> BACKUP_SSBOS = new java.util.HashMap<>();
 
 	private static final class BackupTexture {
 		int texId;
 		int width;
 		int height;
 		int internalFormat;
+	}
+
+	private static final class BackupSsbo {
+		int bufId;
+		long size;
 	}
 
 	private IrisCompat() {
@@ -133,13 +149,19 @@ public final class IrisCompat {
 			getPipelineManagerMethod = irisClass.getMethod("getPipelineManager");
 			Class<?> pmClass = Class.forName("net.irisshaders.iris.pipeline.PipelineManager");
 			getPipelineNullableMethod = pmClass.getMethod("getPipelineNullable");
-			pmPipelineField = findField(pmClass, "pipeline");
 			irisRenderingPipelineClass = Class.forName("net.irisshaders.iris.pipeline.IrisRenderingPipeline");
 
 			Class<?> sysTimeClass = Class.forName("net.irisshaders.iris.uniforms.SystemTimeUniforms");
 			frameCounterInstance = getFieldValue(sysTimeClass, null, "COUNTER");
 			if (frameCounterInstance != null) {
 				frameCounterCountField = findField(frameCounterInstance.getClass(), "count");
+			}
+			timerInstance = getFieldValue(sysTimeClass, null, "TIMER");
+			if (timerInstance != null) {
+				Class<?> tc = timerInstance.getClass();
+				timerFrameTimeCounterField = findField(tc, "frameTimeCounter");
+				timerLastFrameTimeField = findField(tc, "lastFrameTime");
+				timerLastStartTimeField = findField(tc, "lastStartTime");
 			}
 
 			Class<?> csClass = Class.forName("net.irisshaders.iris.uniforms.CapturedRenderingState");
@@ -161,9 +183,10 @@ public final class IrisCompat {
 	}
 
 	/**
-	 * Snapshots Iris's per-frame uniform counter, captured camera/projection matrices,
-	 * previous-frame temporal state, camera position tracker, and persistent (clear=false)
-	 * shader render targets before an offscreen Security Camera render, restoring everything on close.
+	 * Snapshots Iris's timers, frame counter, captured camera/projection matrices,
+	 * previous-frame temporal state, smoothed floats, camera position tracker,
+	 * persistent (clear=false) colortex/GlImage textures, and SSBOs before an offscreen
+	 * Security Camera render, restoring everything on close.
 	 * Returns {@code null} when no Iris shader pipeline is active.
 	 */
 	public static AutoCloseable beginIsolatedCapture() {
@@ -180,10 +203,6 @@ public final class IrisCompat {
 			if (pipeline == null || !irisRenderingPipelineClass.isInstance(pipeline)) {
 				return null;
 			}
-			Object vanillaPipe = getOrCreateVanillaPipeline();
-			if (vanillaPipe != null && pmPipelineField != null) {
-				return new PipelineSwapScope(pm, pipeline, vanillaPipe);
-			}
 			if (pipeline != cachedPipeline) {
 				rebuildPipelineCache(pipeline);
 			}
@@ -194,11 +213,12 @@ public final class IrisCompat {
 	}
 
 	/**
-	 * Deletes cached GL backup textures owned by Iris isolation (call on level unload or pipeline swap).
+	 * Deletes cached GL backup textures and SSBOs owned by Iris isolation (call on level unload or pipeline swap).
 	 */
 	public static void releaseBackupTextures() {
 		cachedPipeline = null;
 		cachedPreviousTrackers.clear();
+		cachedSmoothedFloats.clear();
 		cachedCameraPosTracker = null;
 		if (!BACKUP_TEXTURES.isEmpty()) {
 			for (BackupTexture bt : BACKUP_TEXTURES.values()) {
@@ -211,13 +231,25 @@ public final class IrisCompat {
 			}
 			BACKUP_TEXTURES.clear();
 		}
+		if (!BACKUP_SSBOS.isEmpty()) {
+			for (BackupSsbo bs : BACKUP_SSBOS.values()) {
+				if (bs.bufId > 0) {
+					try {
+						GL15C.glDeleteBuffers(bs.bufId);
+					} catch (Throwable ignored) {
+					}
+				}
+			}
+			BACKUP_SSBOS.clear();
+		}
 	}
 
 	private static void rebuildPipelineCache(Object pipeline) {
 		releaseBackupTextures();
 		cachedPipeline = pipeline;
 
-		// 1. Discover CameraUniforms$CameraPositionTracker via updateNotifier.listeners
+		// 1. Discover CameraPositionTracker and SmoothedFloat instances via updateNotifier.listeners
+		Set<Object> seenSmoothed = Collections.newSetFromMap(new IdentityHashMap<>());
 		try {
 			Object notifier = getFieldValue(pipeline.getClass(), pipeline, "updateNotifier");
 			if (notifier != null) {
@@ -228,7 +260,9 @@ public final class IrisCompat {
 						for (Field f : listener.getClass().getDeclaredFields()) {
 							f.setAccessible(true);
 							Object candidate = f.get(listener);
-							if (candidate != null && candidate.getClass().getName().endsWith("CameraUniforms$CameraPositionTracker")) {
+							if (candidate == null) continue;
+							String cname = candidate.getClass().getName();
+							if (cachedCameraPosTracker == null && cname.endsWith("CameraUniforms$CameraPositionTracker")) {
 								cachedCameraPosTracker = candidate;
 								Class<?> cptClass = candidate.getClass();
 								cptShiftField = findField(cptClass, "shift");
@@ -236,12 +270,23 @@ public final class IrisCompat {
 								cptCurrPosField = findField(cptClass, "currentCameraPosition");
 								cptPrevUnshiftedField = findField(cptClass, "previousCameraPositionUnshifted");
 								cptCurrUnshiftedField = findField(cptClass, "currentCameraPositionUnshifted");
-								break;
+							} else if (cname.endsWith(".SmoothedFloat")) {
+								seenSmoothed.add(candidate);
+							} else if (cname.endsWith(".SmoothedVec2f")) {
+								Object sx = getFieldValue(candidate.getClass(), candidate, "x");
+								Object sy = getFieldValue(candidate.getClass(), candidate, "y");
+								if (sx != null && sx.getClass().getName().endsWith(".SmoothedFloat")) seenSmoothed.add(sx);
+								if (sy != null && sy.getClass().getName().endsWith(".SmoothedFloat")) seenSmoothed.add(sy);
 							}
 						}
-						if (cachedCameraPosTracker != null) break;
 					}
 				}
+			}
+			cachedSmoothedFloats.addAll(seenSmoothed);
+			if (!cachedSmoothedFloats.isEmpty()) {
+				Class<?> sfCls = cachedSmoothedFloats.get(0).getClass();
+				smoothedAccField = findField(sfCls, "accumulator");
+				smoothedInitField = findField(sfCls, "hasInitialValue");
 			}
 		} catch (Throwable ignored) {
 		}
@@ -314,112 +359,15 @@ public final class IrisCompat {
 		}
 	}
 
-	private static Object getOrCreateVanillaPipeline() {
-		if (cachedVanillaPipeline != null || vanillaPipelineAttempted) {
-			return cachedVanillaPipeline;
-		}
-		vanillaPipelineAttempted = true;
-		try {
-			Class<?> vanillaPipeClass = Class.forName("net.irisshaders.iris.pipeline.VanillaRenderingPipeline");
-			var ctor = vanillaPipeClass.getDeclaredConstructor();
-			ctor.setAccessible(true);
-			cachedVanillaPipeline = ctor.newInstance();
-		} catch (Throwable ignored) {
-			cachedVanillaPipeline = null;
-		}
-		return cachedVanillaPipeline;
-	}
-
-	/**
-	 * Swaps Iris's active PipelineManager pipeline to Iris's lightweight VanillaRenderingPipeline
-	 * during offscreen CCTV captures so shader shadow passes, TAA, SSBOs, and colortex buffers are
-	 * never disturbed (stopping shader spazzing while keeping real 3D live feeds).
-	 */
-	private static final class PipelineSwapScope implements AutoCloseable {
-		private final Object pipelineManager;
-		private final Object originalPipeline;
-		private boolean hasFrameCounter;
-		private int savedFrameCount;
-		private boolean hasCapturedState;
-		private Matrix4f savedModelView;
-		private Matrix4f savedProjection;
-		private Vector3d savedFogColor;
-		private float savedFogDensity;
-		private float savedDarkness;
-		private float savedTickDelta;
-		private float savedRealTickDelta;
-		private float savedCloudTime;
-
-		PipelineSwapScope(Object pipelineManager, Object originalPipeline, Object vanillaPipeline) {
-			this.pipelineManager = pipelineManager;
-			this.originalPipeline = originalPipeline;
-			try {
-				if (frameCounterInstance != null && frameCounterCountField != null) {
-					this.savedFrameCount = frameCounterCountField.getInt(frameCounterInstance);
-					this.hasFrameCounter = true;
-				}
-			} catch (Throwable ignored) {
-			}
-			try {
-				if (capturedStateInstance != null) {
-					Object mv = csGbufferModelViewField != null ? csGbufferModelViewField.get(capturedStateInstance) : null;
-					Object proj = csGbufferProjectionField != null ? csGbufferProjectionField.get(capturedStateInstance) : null;
-					Object fog = csFogColorField != null ? csFogColorField.get(capturedStateInstance) : null;
-					this.savedModelView = mv instanceof Matrix4fc m ? new Matrix4f(m) : null;
-					this.savedProjection = proj instanceof Matrix4fc m ? new Matrix4f(m) : null;
-					this.savedFogColor = fog instanceof Vector3d v ? new Vector3d(v) : null;
-					this.savedFogDensity = csFogDensityField != null ? csFogDensityField.getFloat(capturedStateInstance) : 0.0f;
-					this.savedDarkness = csDarknessField != null ? csDarknessField.getFloat(capturedStateInstance) : 0.0f;
-					this.savedTickDelta = csTickDeltaField != null ? csTickDeltaField.getFloat(capturedStateInstance) : 0.0f;
-					this.savedRealTickDelta = csRealTickDeltaField != null ? csRealTickDeltaField.getFloat(capturedStateInstance) : 0.0f;
-					this.savedCloudTime = csCloudTimeField != null ? csCloudTimeField.getFloat(capturedStateInstance) : 0.0f;
-					this.hasCapturedState = true;
-				}
-			} catch (Throwable ignored) {
-			}
-			try {
-				pmPipelineField.set(pipelineManager, vanillaPipeline);
-			} catch (Throwable ignored) {
-			}
-		}
-
-		@Override
-		public void close() {
-			try {
-				pmPipelineField.set(pipelineManager, originalPipeline);
-			} catch (Throwable ignored) {
-			}
-			if (hasCapturedState && capturedStateInstance != null) {
-				try {
-					if (csGbufferModelViewField != null && savedModelView != null) {
-						csGbufferModelViewField.set(capturedStateInstance, new Matrix4f(savedModelView));
-					}
-					if (csGbufferProjectionField != null && savedProjection != null) {
-						csGbufferProjectionField.set(capturedStateInstance, new Matrix4f(savedProjection));
-					}
-					restoreVec3d(csFogColorField, capturedStateInstance, savedFogColor);
-					if (csFogDensityField != null) csFogDensityField.setFloat(capturedStateInstance, savedFogDensity);
-					if (csDarknessField != null) csDarknessField.setFloat(capturedStateInstance, savedDarkness);
-					if (csTickDeltaField != null) csTickDeltaField.setFloat(capturedStateInstance, savedTickDelta);
-					if (csRealTickDeltaField != null) csRealTickDeltaField.setFloat(capturedStateInstance, savedRealTickDelta);
-					if (csCloudTimeField != null) csCloudTimeField.setFloat(capturedStateInstance, savedCloudTime);
-				} catch (Throwable ignored) {
-				}
-			}
-			if (hasFrameCounter && frameCounterInstance != null && frameCounterCountField != null) {
-				try {
-					frameCounterCountField.setInt(frameCounterInstance, savedFrameCount);
-				} catch (Throwable ignored) {
-				}
-			}
-		}
-	}
-
 	private static final class IsolationScope implements AutoCloseable {
 		private final Object pipeline;
 
 		private boolean hasFrameCounter;
 		private int savedFrameCount;
+		private boolean hasTimer;
+		private float savedFrameTimeCounter;
+		private float savedLastFrameTime;
+		private OptionalLong savedLastStartTime;
 
 		private boolean hasCapturedState;
 		private Matrix4f savedModelView;
@@ -439,7 +387,9 @@ public final class IrisCompat {
 		private Vector3d savedCurrUnshifted;
 
 		private final List<Matrix4f> savedPreviousMatrices = new ArrayList<>();
+		private final List<SavedSmoothedFloat> savedSmoothedFloats = new ArrayList<>();
 		private final List<SavedTexCopy> savedTextures = new ArrayList<>();
+		private final List<SavedSsboCopy> savedSsbos = new ArrayList<>();
 
 		private boolean hasCenterDepthSampleFlag;
 		private Object centerDepthSamplerObj;
@@ -449,22 +399,39 @@ public final class IrisCompat {
 		private record SavedTexCopy(int liveTexId, BackupTexture backup, int w, int h) {
 		}
 
-		IsolationScope(Object pipeline) {
-			this.pipeline = pipeline;
-			saveFrameCounter();
-			saveCapturedState();
-			saveCameraPositionTracker();
-			savePreviousMatrices();
-			savePersistentRenderTargets();
+		private record SavedSsboCopy(int liveBufId, BackupSsbo backup, long size) {
 		}
 
-		private void saveFrameCounter() {
+		private record SavedSmoothedFloat(Object target, float accumulator, boolean hasInitial) {
+		}
+
+		IsolationScope(Object pipeline) {
+			this.pipeline = pipeline;
+			saveTimers();
+			saveCapturedState();
+			saveCameraPositionTracker();
+			saveSmoothedFloats();
+			savePreviousMatrices();
+			savePersistentGpuResources();
+		}
+
+		private void saveTimers() {
 			try {
 				if (frameCounterInstance != null && frameCounterCountField != null) {
 					this.savedFrameCount = frameCounterCountField.getInt(frameCounterInstance);
-					// Force ProgramUniforms.update() to treat the CCTV render as a distinct frame ID
-					frameCounterCountField.setInt(frameCounterInstance, this.savedFrameCount ^ 0x40000000);
+					// Advance frame count cleanly by +1 so ProgramUniforms updates CCTV frame uniforms without huge bit-mask overflow
+					frameCounterCountField.setInt(frameCounterInstance, this.savedFrameCount + 1);
 					this.hasFrameCounter = true;
+				}
+			} catch (Throwable ignored) {
+			}
+			try {
+				if (timerInstance != null && timerFrameTimeCounterField != null && timerLastFrameTimeField != null && timerLastStartTimeField != null) {
+					this.savedFrameTimeCounter = timerFrameTimeCounterField.getFloat(timerInstance);
+					this.savedLastFrameTime = timerLastFrameTimeField.getFloat(timerInstance);
+					Object startObj = timerLastStartTimeField.get(timerInstance);
+					this.savedLastStartTime = startObj instanceof OptionalLong ol ? ol : OptionalLong.empty();
+					this.hasTimer = true;
 				}
 			} catch (Throwable ignored) {
 			}
@@ -502,6 +469,19 @@ public final class IrisCompat {
 			}
 		}
 
+		private void saveSmoothedFloats() {
+			if (smoothedAccField == null || smoothedInitField == null || cachedSmoothedFloats.isEmpty()) return;
+			try {
+				for (Object sf : cachedSmoothedFloats) {
+					savedSmoothedFloats.add(new SavedSmoothedFloat(
+							sf, smoothedAccField.getFloat(sf), smoothedInitField.getBoolean(sf)
+					));
+				}
+			} catch (Throwable ignored) {
+				savedSmoothedFloats.clear();
+			}
+		}
+
 		private void savePreviousMatrices() {
 			if (prevTrackerMatrixField == null || cachedPreviousTrackers.isEmpty()) return;
 			try {
@@ -514,11 +494,13 @@ public final class IrisCompat {
 			}
 		}
 
-		private void savePersistentRenderTargets() {
+		private void savePersistentGpuResources() {
 			try {
 				if (!GL.getCapabilities().OpenGL43) {
 					return;
 				}
+				GL42C.glMemoryBarrier(GL42C.GL_ALL_BARRIER_BITS);
+
 				Object renderTargets = getFieldValue(pipeline.getClass(), pipeline, "renderTargets");
 				if (renderTargets != null) {
 					Object targetsArrObj = getFieldValue(renderTargets.getClass(), renderTargets, "targets");
@@ -542,12 +524,36 @@ public final class IrisCompat {
 								mainTexField = findField(rt.getClass(), "mainTexture");
 								altTexField = findField(rt.getClass(), "altTexture");
 							}
-							if (mainTexField != null) {
-								backupGlTexture(mainTexField.getInt(rt));
-							}
-							if (altTexField != null) {
-								backupGlTexture(altTexField.getInt(rt));
-							}
+							if (mainTexField != null) backupGlTexture(mainTexField.getInt(rt));
+							if (altTexField != null) backupGlTexture(altTexField.getInt(rt));
+						}
+					}
+				}
+
+				Object customImagesObj = getFieldValue(pipeline.getClass(), pipeline, "customImages");
+				if (customImagesObj instanceof Set<?> images && !images.isEmpty()) {
+					Method imgShouldClear = null;
+					Method imgGetTarget = null;
+					Method imgGetId = null;
+					Method targetGetGlType = null;
+					for (Object glImg : images) {
+						if (glImg == null) continue;
+						if (imgGetId == null) {
+							imgShouldClear = glImg.getClass().getMethod("shouldClear");
+							imgGetTarget = glImg.getClass().getMethod("getTarget");
+							imgGetId = glImg.getClass().getMethod("getId");
+						}
+						if (Boolean.TRUE.equals(imgShouldClear.invoke(glImg))) {
+							continue;
+						}
+						Object texType = imgGetTarget.invoke(glImg);
+						if (texType != null && targetGetGlType == null) {
+							targetGetGlType = texType.getClass().getMethod("getGlType");
+						}
+						int glTarget = texType != null && targetGetGlType != null
+								? ((Integer) targetGetGlType.invoke(texType)) : GL11C.GL_TEXTURE_2D;
+						if (glTarget == GL11C.GL_TEXTURE_2D) {
+							backupGlTexture((Integer) imgGetId.invoke(glImg));
 						}
 					}
 				}
@@ -562,11 +568,28 @@ public final class IrisCompat {
 					}
 					Field texField = findField(cds.getClass(), "texture");
 					Field altField = findField(cds.getClass(), "altTexture");
-					if (texField != null) {
-						backupGlTexture(texField.getInt(cds));
-					}
-					if (altField != null) {
-						backupGlTexture(altField.getInt(cds));
+					if (texField != null) backupGlTexture(texField.getInt(cds));
+					if (altField != null) backupGlTexture(altField.getInt(cds));
+				}
+
+				Object ssboHolder = getFieldValue(pipeline.getClass(), pipeline, "shaderStorageBufferHolder");
+				if (ssboHolder != null) {
+					Object buffersObj = getFieldValue(ssboHolder.getClass(), ssboHolder, "buffers");
+					if (buffersObj instanceof Object[] buffers) {
+						Method ssboGetId = null;
+						Method ssboGetSize = null;
+						for (Object buf : buffers) {
+							if (buf == null) continue;
+							if (ssboGetId == null) {
+								ssboGetId = buf.getClass().getMethod("getId");
+								ssboGetSize = buf.getClass().getMethod("getSize");
+							}
+							int id = (Integer) ssboGetId.invoke(buf);
+							long sz = (Long) ssboGetSize.invoke(buf);
+							if (id > 0 && sz > 0 && sz <= MAX_SSBO_BACKUP_BYTES) {
+								backupGlSsbo(id, sz);
+							}
+						}
 					}
 				}
 			} catch (Throwable ignored) {
@@ -612,9 +635,43 @@ public final class IrisCompat {
 			}
 		}
 
+		private void backupGlSsbo(int srcBuf, long size) {
+			if (srcBuf <= 0 || !GL15C.glIsBuffer(srcBuf)) {
+				return;
+			}
+			int prevRead = GL11C.glGetInteger(GL31C.GL_COPY_READ_BUFFER);
+			int prevWrite = GL11C.glGetInteger(GL31C.GL_COPY_WRITE_BUFFER);
+			try {
+				BackupSsbo bs = BACKUP_SSBOS.computeIfAbsent(srcBuf, k -> new BackupSsbo());
+				if (bs.bufId == 0 || bs.size != size) {
+					if (bs.bufId > 0) {
+						GL15C.glDeleteBuffers(bs.bufId);
+					}
+					bs.bufId = GL15C.glGenBuffers();
+					bs.size = size;
+					GL15C.glBindBuffer(GL31C.GL_COPY_WRITE_BUFFER, bs.bufId);
+					GL15C.glBufferData(GL31C.GL_COPY_WRITE_BUFFER, size, GL15C.GL_DYNAMIC_COPY);
+				}
+				GL15C.glBindBuffer(GL31C.GL_COPY_READ_BUFFER, srcBuf);
+				GL15C.glBindBuffer(GL31C.GL_COPY_WRITE_BUFFER, bs.bufId);
+				GL31C.glCopyBufferSubData(GL31C.GL_COPY_READ_BUFFER, GL31C.GL_COPY_WRITE_BUFFER, 0L, 0L, size);
+				savedSsbos.add(new SavedSsboCopy(srcBuf, bs, size));
+			} finally {
+				GL15C.glBindBuffer(GL31C.GL_COPY_READ_BUFFER, prevRead);
+				GL15C.glBindBuffer(GL31C.GL_COPY_WRITE_BUFFER, prevWrite);
+			}
+		}
+
 		@Override
 		public void close() {
-			// Restore persistent colortex / center-depth textures first
+			try {
+				if (GL.getCapabilities().OpenGL43) {
+					GL42C.glMemoryBarrier(GL42C.GL_ALL_BARRIER_BITS);
+				}
+			} catch (Throwable ignored) {
+			}
+
+			// Restore persistent colortex / customImages / center-depth textures
 			for (SavedTexCopy copy : savedTextures) {
 				try {
 					if (copy.backup.texId > 0 && GL11C.glIsTexture(copy.liveTexId)) {
@@ -627,9 +684,44 @@ public final class IrisCompat {
 				} catch (Throwable ignored) {
 				}
 			}
+
+			// Restore persistent SSBO buffers
+			if (!savedSsbos.isEmpty()) {
+				int prevRead = GL11C.glGetInteger(GL31C.GL_COPY_READ_BUFFER);
+				int prevWrite = GL11C.glGetInteger(GL31C.GL_COPY_WRITE_BUFFER);
+				try {
+					for (SavedSsboCopy copy : savedSsbos) {
+						if (copy.backup.bufId > 0 && GL15C.glIsBuffer(copy.liveBufId)) {
+							GL15C.glBindBuffer(GL31C.GL_COPY_READ_BUFFER, copy.backup.bufId);
+							GL15C.glBindBuffer(GL31C.GL_COPY_WRITE_BUFFER, copy.liveBufId);
+							GL31C.glCopyBufferSubData(GL31C.GL_COPY_READ_BUFFER, GL31C.GL_COPY_WRITE_BUFFER, 0L, 0L, copy.size);
+						}
+					}
+				} catch (Throwable ignored) {
+				} finally {
+					GL15C.glBindBuffer(GL31C.GL_COPY_READ_BUFFER, prevRead);
+					GL15C.glBindBuffer(GL31C.GL_COPY_WRITE_BUFFER, prevWrite);
+				}
+			}
+
+			try {
+				if (GL.getCapabilities().OpenGL43) {
+					GL42C.glMemoryBarrier(GL42C.GL_ALL_BARRIER_BITS);
+				}
+			} catch (Throwable ignored) {
+			}
+
 			if (hasCenterDepthSampleFlag && centerDepthSamplerObj != null && centerDepthHasFirstSampleField != null) {
 				try {
 					centerDepthHasFirstSampleField.setBoolean(centerDepthSamplerObj, savedHasFirstSample);
+				} catch (Throwable ignored) {
+				}
+			}
+
+			for (SavedSmoothedFloat sf : savedSmoothedFloats) {
+				try {
+					smoothedAccField.setFloat(sf.target, sf.accumulator);
+					smoothedInitField.setBoolean(sf.target, sf.hasInitial);
 				} catch (Throwable ignored) {
 				}
 			}
@@ -682,7 +774,15 @@ public final class IrisCompat {
 				}
 			}
 
-			// Restore SystemTimeUniforms.COUNTER so the player's main frame advances cleanly from savedFrameCount
+			// Restore SystemTimeUniforms.TIMER & COUNTER
+			if (hasTimer && timerInstance != null) {
+				try {
+					timerFrameTimeCounterField.setFloat(timerInstance, savedFrameTimeCounter);
+					timerLastFrameTimeField.setFloat(timerInstance, savedLastFrameTime);
+					timerLastStartTimeField.set(timerInstance, savedLastStartTime);
+				} catch (Throwable ignored) {
+				}
+			}
 			if (hasFrameCounter && frameCounterInstance != null && frameCounterCountField != null) {
 				try {
 					frameCounterCountField.setInt(frameCounterInstance, savedFrameCount);

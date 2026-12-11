@@ -64,6 +64,7 @@ public final class LiveSecurityCameraRenderer {
 	private static final Map<BlockPos, FeedState> FEEDS = new ConcurrentHashMap<>();
 	private static final AtomicBoolean REAL_CAPTURE_IN_FLIGHT = new AtomicBoolean(false);
 	private static int roundRobinCursor = 0;
+	private static volatile long lastRealCaptureMs = 0L;
 
 	private static volatile boolean capturing = false;
 	private static volatile Vec3 captureOrigin = Vec3.ZERO;
@@ -148,6 +149,9 @@ public final class LiveSecurityCameraRenderer {
 		}
 
 		long now = System.currentTimeMillis();
+		if (IrisCompat.isShaderPackInUse() && (now - lastRealCaptureMs) < 40L) {
+			return;
+		}
 		List<SecurityCameraBlockEntity> due = new ArrayList<>();
 		for (SecurityCameraBlockEntity cam : SecurityCameraBlockEntity.getLoadedCameras()) {
 			if (cam.getLevel() != level || !cam.isActive()) continue;
@@ -194,6 +198,7 @@ public final class LiveSecurityCameraRenderer {
 		if (!REAL_CAPTURE_IN_FLIGHT.compareAndSet(false, true)) {
 			return;
 		}
+		lastRealCaptureMs = now;
 		AutoCloseable irisIsolation = IrisCompat.beginIsolatedCapture();
 		capturing = true;
 		try {
