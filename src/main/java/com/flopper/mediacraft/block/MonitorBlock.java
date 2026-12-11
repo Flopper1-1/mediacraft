@@ -111,8 +111,7 @@ public class MonitorBlock extends BaseEntityBlock {
 
 	@Override
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
-		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof MonitorBlockEntity mbe
-				&& mbe.hasPersistentMediaState()) {
+		if (level instanceof ServerLevel sl && level.getBlockEntity(pos) instanceof MonitorBlockEntity mbe) {
 			Direction facing = state.getValue(FACING);
 			Direction right = MonitorMultiblockHelper.screenRight(facing);
 			Direction left = right.getOpposite();
@@ -125,10 +124,10 @@ public class MonitorBlock extends BaseEntityBlock {
 					break;
 				}
 			}
-			if (survivor != null) {
+			if (survivor != null && mbe.hasPersistentMediaState()) {
 				survivor.transferMediaStateFrom(mbe);
 				mbe.clearMediaStateWithoutSync();
-			} else {
+			} else if (survivor == null) {
 				ItemStack drive = mbe.getInsertedFlashDrive();
 				if (!drive.isEmpty()) {
 					level.addFreshEntity(new ItemEntity(
@@ -143,6 +142,9 @@ public class MonitorBlock extends BaseEntityBlock {
 					));
 					mbe.setInsertedInternetModule(ItemStack.EMPTY);
 				}
+				MediaNetworkState.getServerState().removeMonitor(pos, sl.dimension().identifier().toString());
+				mbe.getLinkedServerId().ifPresent(srv ->
+						MediaNetworkState.getServerState().disconnectDevice(srv, mbe.getDeviceId()));
 			}
 		}
 		return super.playerWillDestroy(level, pos, state, player);

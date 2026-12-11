@@ -30,7 +30,7 @@ class RecipeAndAssetValidationTest {
 
 	private static final List<String> BLOCK_TEXTURES = List.of(
 			"security_camera", "security_camera_lens", "security_camera_back", "monitor_front", "monitor_side",
-			"server_front", "server_side", "wap_top", "wap_side"
+			"server_front", "server_front_off", "server_side", "wap_top", "wap_side"
 	);
 
 	private static final List<String> BLOCKS = List.of("security_camera", "monitor", "server", "wireless_access_point");
@@ -98,6 +98,14 @@ class RecipeAndAssetValidationTest {
 
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/security_camera_floor.json")));
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/security_camera_ceiling.json")));
+		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/server_off.json")));
+		JsonObject soundsJson = JsonParser.parseString(
+				Files.readString(res.resolve("assets/mediacraft/sounds.json"))
+		).getAsJsonObject();
+		assertTrue(soundsJson.has("block.server.fan"), "sounds.json must define block.server.fan");
+		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/sounds/block/server_fan.ogg")),
+				"Missing Ogg Vorbis server_fan.ogg");
+		assertEquals("Interdimensional Cable", lang.get("advancement.mediacraft.cross_dim_stream.title").getAsString());
 		JsonObject trimRecipe = JsonParser.parseString(
 				Files.readString(res.resolve("data/mediacraft/recipe/bodycam_armor_trim.json"))
 		).getAsJsonObject();

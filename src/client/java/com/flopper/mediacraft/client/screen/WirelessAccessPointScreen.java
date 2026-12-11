@@ -3,7 +3,6 @@ package com.flopper.mediacraft.client.screen;
 import com.flopper.mediacraft.block.WirelessAccessPointBlockEntity;
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.InternetQualityTier;
-import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.network.ModNetworking.UpdateWapC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -11,18 +10,20 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
 /**
  * Configuration screen for a Wireless Access Point (WAP):
- * insert/upgrade/eject an Internet Upgrade Module so reachable devices adopt its range.
+ * pick/eject an Internet Upgrade Module so reachable devices adopt its range, with live mesh updates.
  */
-public class WirelessAccessPointScreen extends Screen {
+public class WirelessAccessPointScreen extends Screen implements LiveRefreshableScreen {
 	private final BlockPos pos;
 	private String statusMessage = "";
+	private boolean statusError = false;
+	private long lastSnapshotVersion = -1L;
 
 	public WirelessAccessPointScreen(BlockPos pos) {
 		super(Component.literal("Wireless Access Point"));
@@ -37,45 +38,59 @@ public class WirelessAccessPointScreen extends Screen {
 	@Override
 	protected void init() {
 		clearWidgets();
+		this.lastSnapshotVersion = ClientNetworkDirectory.getSnapshotVersion();
 		int cx = this.width / 2;
 		int top = Math.max(20, this.height / 2 - 75);
 
 		this.addRenderableWidget(Button.builder(
-				Component.literal("Insert / Upgrade / Eject Internet Module"),
-				b -> swapModule()
+				Component.literal("Open Internet Module Picker"),
+				b -> openModulePicker()
 		).bounds(cx - 125, top + 56, 250, 20).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
 				.bounds(cx - 50, top + 86, 100, 20).build());
 	}
 
-	private void swapModule() {
-		if (minecraft == null || minecraft.player == null) return;
-		WirelessAccessPointBlockEntity wbe = getWap();
-		ItemStack cur = wbe != null ? wbe.getInsertedInternetModule() : ItemStack.EMPTY;
-		int curOrd = cur.getItem() instanceof InternetUpgradeModuleItem m ? m.getTier().ordinal() : -1;
-		Inventory inv = minecraft.player.getInventory();
-		int slot = -1;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).getItem() instanceof InternetUpgradeModuleItem m && m.getTier().ordinal() > curOrd) {
-				slot = i;
-				break;
-			}
+	private void openModulePicker() {
+		if (minecraft == null) return;
+		minecraft.gui.setScreen(new ModulePickerScreen(
+				this,
+				"Wireless Access Point",
+				ModulePickerScreen.ModuleKind.INTERNET,
+				() -> {
+					WirelessAccessPointBlockEntity cur = getWap();
+					return cur != null ? cur.getInsertedInternetModule() : ItemStack.EMPTY;
+				},
+				() -> {
+					WirelessAccessPointBlockEntity cur = getWap();
+					if (cur == null) return "WAP unavailable";
+					return cur.getInternetTier().map(t -> {
+						var cov = ClientNetworkDirectory.inspectWapCoverage(pos, ServerLinkUiHelper.currentDimId(), t);
+						return "Tier: " + t.getDisplayName() + " (" + t.getMaxRangeBlocks() + "m -> Mesh " + cov.effectiveRange() + "m)";
+					}).orElse("Tier: NONE (Insert an Internet Module)");
+				},
+				null,
+				null,
+				null,
+				slot -> ClientPlayNetworking.send(new UpdateWapC2SPayload(pos, slot))
+		));
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (ClientNetworkDirectory.getSnapshotVersion() != lastSnapshotVersion) {
+			init();
 		}
-		if (slot < 0 && cur.isEmpty()) {
-			for (int i = 0; i < inv.getContainerSize(); i++) {
-				if (inv.getItem(i).getItem() instanceof InternetUpgradeModuleItem) {
-					slot = i;
-					break;
-				}
-			}
+	}
+
+	@Override
+	public void onLiveNetworkUpdate(@Nullable Boolean actionOk, @Nullable String feedbackMessage) {
+		if (feedbackMessage != null && !feedbackMessage.isBlank()) {
+			this.statusMessage = feedbackMessage;
+			this.statusError = Boolean.FALSE.equals(actionOk);
 		}
-		if (slot < 0 && cur.isEmpty()) {
-			statusMessage = "No Internet Upgrade Module in inventory!";
-			return;
-		}
-		ClientPlayNetworking.send(new UpdateWapC2SPayload(pos, slot));
-		statusMessage = slot >= 0 ? "Updated WAP Internet Module!" : "Ejected WAP Internet Module.";
+		init();
 	}
 
 	@Override
@@ -96,10 +111,10 @@ public class WirelessAccessPointScreen extends Screen {
 			gui.centeredText(this.font, info, cx, top + 20, 0xFF66EEFF);
 			gui.centeredText(this.font, "Reachable internet devices adopt this WAP's range!", cx, top + 34, 0xFFAAFFAA);
 		} else {
-			gui.centeredText(this.font, "Module: NONE (Insert an Internet Module)", cx, top + 24, 0xFFFF6666);
+			gui.centeredText(this.font, "Module: NONE (Open Picker to insert)", cx, top + 24, 0xFFFF6666);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 116, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 116, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

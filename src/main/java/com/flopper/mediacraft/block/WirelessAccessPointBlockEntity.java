@@ -17,17 +17,27 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
+import java.util.Collections;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Wireless Access Point (WAP): carries an Internet Upgrade Module and extends any reachable
  * internet-connected device or Server with its module's range and capabilities.
  */
 public class WirelessAccessPointBlockEntity extends BlockEntity {
+	private static final Set<WirelessAccessPointBlockEntity> LOADED_WAPS =
+			Collections.newSetFromMap(new ConcurrentHashMap<>());
 	private ItemStack insertedInternetModule = ItemStack.EMPTY;
 
 	public WirelessAccessPointBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlockEntities.WIRELESS_ACCESS_POINT, pos, state);
+		LOADED_WAPS.add(this);
+	}
+
+	public static Set<WirelessAccessPointBlockEntity> getLoadedWaps() {
+		return LOADED_WAPS;
 	}
 
 	public ItemStack getInsertedInternetModule() {
@@ -70,9 +80,8 @@ public class WirelessAccessPointBlockEntity extends BlockEntity {
 
 	@Override
 	public void setRemoved() {
-		if (level instanceof ServerLevel sl) {
-			MediaNetworkState.getServerState().removeWap(worldPosition, sl.dimension().identifier().toString());
-		}
+		// Do NOT remove from MediaNetworkState here — chunk unloads on dimension travel would drop mesh nodes!
+		LOADED_WAPS.remove(this);
 		super.setRemoved();
 	}
 
@@ -88,6 +97,7 @@ public class WirelessAccessPointBlockEntity extends BlockEntity {
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		this.insertedInternetModule = input.read("InternetModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+		LOADED_WAPS.add(this);
 	}
 
 	@Override

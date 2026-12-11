@@ -1,18 +1,23 @@
 package com.flopper.mediacraft;
 
+import com.flopper.mediacraft.block.ServerMultiblockHelper;
 import com.flopper.mediacraft.core.AudioQualityTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
+import com.flopper.mediacraft.core.ManufacturerIdHelper;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.network.WirelessNetworkGraph;
 import com.flopper.mediacraft.network.WirelessNetworkGraph.WapNode;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -167,5 +172,100 @@ class NetworkAndServerSystemTest {
 		assertFalse(net.canMonitorReachTarget(
 				monPos, OVERWORLD, Optional.empty(), Optional.of(srvId), monId, new BlockPos(400, 64, 0), OVERWORLD
 		).connected());
+	}
+
+	@Test
+	void linkedServerClustersIncreaseMaxDevicesByTierAndEnforceShapeRules() {
+		assertEquals(5, InternetQualityTier.COPPER.getMaxServerDevices(2));   // 3 + 2
+		assertEquals(9, InternetQualityTier.COPPER.getMaxServerDevices(4));   // 3 + 3*2
+		assertEquals(18, InternetQualityTier.IRON.getMaxServerDevices(4));    // 6 + 3*4
+		assertEquals(27, InternetQualityTier.GOLD.getMaxServerDevices(4));    // 9 + 3*6
+		assertEquals(43, InternetQualityTier.DIAMOND.getMaxServerDevices(4)); // 16 + 3*9
+		assertEquals(89, InternetQualityTier.NETHERITE.getMaxServerDevices(4)); // 50 + 3*13
+
+		// Valid 2x2 vertical wall facing NORTH (+U = WEST, +V = UP)
+		Set<BlockPos> wall2x2 = Set.of(
+				new BlockPos(0, 64, 0), new BlockPos(-1, 64, 0),
+				new BlockPos(0, 65, 0), new BlockPos(-1, 65, 0)
+		);
+		var wallSolved = ServerMultiblockHelper.solveClusters(new BlockPos(0, 64, 0), Direction.NORTH, wall2x2::contains);
+		assertEquals(4, wallSolved.size());
+		var wallCluster = wallSolved.get(new BlockPos(0, 64, 0));
+		assertEquals(4, wallCluster.serverCount());
+		assertEquals("2x2", wallCluster.sizeLabel());
+		assertEquals(1, wallSolved.values().stream().map(ServerMultiblockHelper.ServerCluster::controllerPos).distinct().count());
+
+		// Valid 2x2 flat horizontal floor cluster facing NORTH
+		Set<BlockPos> floor2x2 = Set.of(
+				new BlockPos(0, 64, 0), new BlockPos(-1, 64, 0),
+				new BlockPos(0, 64, -1), new BlockPos(-1, 64, -1)
+		);
+		var floorSolved = ServerMultiblockHelper.solveClusters(new BlockPos(0, 64, 0), Direction.NORTH, floor2x2::contains);
+		assertEquals(4, floorSolved.size());
+		assertEquals(4, floorSolved.get(new BlockPos(0, 64, 0)).serverCount());
+
+		// L-shaped 3-block attachment must NOT merge into 1 3-block irregular cluster (splits into 2x1 + 1x1)
+		Set<BlockPos> lShape = Set.of(
+				new BlockPos(0, 64, 0), new BlockPos(-1, 64, 0), new BlockPos(0, 65, 0)
+		);
+		var lSolved = ServerMultiblockHelper.solveClusters(new BlockPos(0, 64, 0), Direction.NORTH, lShape::contains);
+		assertEquals(2, lSolved.values().stream().map(ServerMultiblockHelper.ServerCluster::controllerPos).distinct().count());
+	}
+
+	@Test
+	void serverPowerPasswordRedactionAndCrossDimPersistence(@TempDir Path tempDir) {
+		MediaNetworkState net = new MediaNetworkState();
+		net.loadForWorld(tempDir);
+
+		UUID srvId = UUID.randomUUID();
+		net.registerOrUpdateServer(
+				srvId, new BlockPos(0, 64, 0), OVERWORLD, "VaultSrv",
+				InternetQualityTier.DIAMOND, true, true, 4, "2x2", true, "secret123"
+		);
+		assertEquals(43, net.getServer(srvId).maxDevices());
+
+		UUID devId = UUID.randomUUID();
+		assertFalse(net.connectDevice(srvId, devId, "Cam", "Video Camera", "p1", BlockPos.ZERO, NETHER, "wrong").ok());
+		assertTrue(net.connectDevice(srvId, devId, "Cam", "Video Camera", "p1", BlockPos.ZERO, NETHER, "secret123").ok());
+
+		// Client snapshot must NEVER expose plaintext password, while keeping hasPassword=true
+		MediaNetworkState clientMirror = new MediaNetworkState();
+		String clientJson = net.toClientSnapshotJson();
+		assertFalse(clientJson.contains("secret123"));
+		clientMirror.loadFromSnapshotJson(clientJson);
+		assertTrue(clientMirror.getServer(srvId).hasPassword);
+		assertEquals("", clientMirror.getServer(srvId).password);
+
+		// Turning Server OFF blocks streaming & new connections, while keeping connected device entries until powered back ON
+		net.registerOrUpdateServer(
+				srvId, new BlockPos(0, 64, 0), OVERWORLD, "VaultSrv",
+				InternetQualityTier.DIAMOND, true, true, 4, "2x2", false, "secret123"
+		);
+		assertFalse(net.resolveStreamedModules(srvId, devId, new BlockPos(500, 70, 500), NETHER).connected());
+		assertFalse(net.connectDevice(srvId, UUID.randomUUID(), "Cam2", "Photo Camera", "p1", BlockPos.ZERO, OVERWORLD, "secret123").ok());
+
+		net.registerOrUpdateServer(
+				srvId, new BlockPos(0, 64, 0), OVERWORLD, "VaultSrv",
+				InternetQualityTier.DIAMOND, true, true, 4, "2x2", true, "secret123"
+		);
+		var resumed = net.resolveStreamedModules(srvId, devId, new BlockPos(500, 70, 500), NETHER);
+		assertTrue(resumed.connected());
+		assertEquals(Optional.of(VideoQualityTier.DIAMOND), resumed.videoTier());
+	}
+
+	@Test
+	void manufacturerIdsAre12UppercaseAlphanumericCharacters() {
+		Set<String> seen = new HashSet<>();
+		for (int i = 0; i < 64; i++) {
+			String id = ManufacturerIdHelper.generate();
+			assertTrue(ManufacturerIdHelper.isValid(id), "Invalid MFR ID: " + id);
+			assertEquals(12, id.length());
+			assertTrue(id.matches("^[A-Z0-9]{12}$"));
+			seen.add(id);
+		}
+		assertEquals(64, seen.size());
+		assertFalse(ManufacturerIdHelper.isValid("abc123456789"));
+		assertFalse(ManufacturerIdHelper.isValid("SHORT"));
+		assertFalse(ManufacturerIdHelper.isValid("TOOLONG123456"));
 	}
 }

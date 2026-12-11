@@ -1,6 +1,7 @@
 package com.flopper.mediacraft.client;
 
 import com.flopper.mediacraft.MediaCraftMod;
+import com.flopper.mediacraft.client.audio.ServerFanSoundManager;
 import com.flopper.mediacraft.client.audio.SoftwareAudioMixer;
 import com.flopper.mediacraft.client.audio.StreamingOpenAlPlayer;
 import com.flopper.mediacraft.client.capture.ShaderFramebufferCapture;
@@ -122,6 +123,7 @@ public class MediaCraftClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			StreamingOpenAlPlayer.getInstance().tick();
+			ServerFanSoundManager.tick();
 			ClientMediaPrefetcher.tick();
 			SecurityCameraRecorder.tick();
 			MonitorVideoPlaybackManager.tick();
@@ -180,6 +182,7 @@ public class MediaCraftClient implements ClientModInitializer {
 				ShaderFramebufferCapture.getInstance().stopVideoRecording();
 			}
 			StreamingOpenAlPlayer.getInstance().stopAll();
+			ServerFanSoundManager.clear();
 			SecurityCameraRecorder.stopAll();
 			MonitorVideoPlaybackManager.clearAll();
 			LiveSecurityCameraRenderer.clear();
@@ -330,10 +333,11 @@ public class MediaCraftClient implements ClientModInitializer {
 				ItemStack cam = mc.player.getItemInHand(hand);
 				Optional<VideoQualityTier> vTier = VideoCameraItem.getVideoTier(cam);
 				if (vTier.isEmpty()) {
-					mc.player.sendOverlayMessage(
-							Component.literal("Insert a Video Upgrade Module into the Video Camera first!")
-									.withStyle(ChatFormatting.RED)
-					);
+					var link = com.flopper.mediacraft.item.DeviceSlotHelper.readLinkData(cam);
+					String err = link.linkedServerId().isPresent()
+							? "Cannot record via Server: " + ClientNetworkDirectory.resolveForHeldItem(cam).reason()
+							: "Insert a Video Upgrade Module or connect to a Server with a Video Module!";
+					mc.player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
 					return;
 				}
 				ItemStack drive = VideoCameraItem.getFlashDrive(cam);
@@ -459,6 +463,10 @@ public class MediaCraftClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(ModNetworking.NetworkDirectoryS2CPayload.ID, (payload, ctx) -> {
 			ctx.client().execute(() -> ClientNetworkDirectory.applySnapshot(payload.jsonSnapshot()));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(ModNetworking.ServerActionFeedbackS2CPayload.ID, (payload, ctx) -> {
+			ctx.client().execute(() -> ClientNetworkDirectory.notifyOpenScreen(payload.ok(), payload.message()));
 		});
 
 		ClientPlayNetworking.registerGlobalReceiver(ModNetworking.StreamLiveFrameS2CPayload.ID, (payload, ctx) -> {

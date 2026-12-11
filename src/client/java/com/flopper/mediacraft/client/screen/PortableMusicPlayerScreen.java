@@ -3,6 +3,7 @@ package com.flopper.mediacraft.client.screen;
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.client.audio.SoftwareAudioMixer;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
+import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.AudioFilter;
 import com.flopper.mediacraft.core.AudioQualityTier;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
@@ -11,7 +12,6 @@ import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlayerData;
 import com.flopper.mediacraft.core.ModDataComponents.MusicPlaylistData;
 import com.flopper.mediacraft.core.ModDataComponents.PlaylistEntry;
-import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
 import com.flopper.mediacraft.item.CustomMusicDiscItem;
 import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PortableMusicPlayerItem;
@@ -26,10 +26,12 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.awt.FileDialog;
 import java.awt.Frame;
@@ -41,10 +43,10 @@ import java.util.UUID;
 /**
  * Portable Music Player UI:
  * - Tab 1 (Player & Disk): play, loop (without resetting track), multi-track switching, rename disk & track,
- *   writer Audio Module management (starts empty), 20:00 total disk capacity live record & file import.
+ *   Module Picker & Server Picker with live status updates, 20:00 total disk capacity live record & file import.
  * - Tab 2 (Playlist): unlimited track collection gathered from any custom or vanilla audio disks.
  */
-public class PortableMusicPlayerScreen extends Screen {
+public class PortableMusicPlayerScreen extends Screen implements LiveRefreshableScreen {
 	private final InteractionHand hand;
 	private boolean playlistTab = false;
 	private int playlistPage = 0;
@@ -52,8 +54,13 @@ public class PortableMusicPlayerScreen extends Screen {
 	private EditBox diskNameBox;
 	private EditBox titleBox;
 	private EditBox importPathBox;
+	private String savedDiskName = null;
+	private String savedTitle = null;
+	private String savedImportPath = null;
 	private AudioFilter selectedFilter = AudioFilter.NONE;
 	private String statusMessage = "";
+	private boolean statusError = false;
+	private long lastSnapshotVersion = -1L;
 
 	public PortableMusicPlayerScreen(InteractionHand hand) {
 		super(Component.literal("Portable Music Player"));
@@ -67,7 +74,11 @@ public class PortableMusicPlayerScreen extends Screen {
 
 	@Override
 	protected void init() {
+		if (this.diskNameBox != null) this.savedDiskName = this.diskNameBox.getValue();
+		if (this.titleBox != null) this.savedTitle = this.titleBox.getValue();
+		if (this.importPathBox != null) this.savedImportPath = this.importPathBox.getValue();
 		clearWidgets();
+		this.lastSnapshotVersion = ClientNetworkDirectory.getSnapshotVersion();
 		int cx = this.width / 2;
 		int top = Math.max(10, this.height / 2 - 125);
 
@@ -116,7 +127,7 @@ public class PortableMusicPlayerScreen extends Screen {
 		this.addRenderableWidget(Button.builder(Component.literal("Insert/Eject Disc"), b -> cycleDiscSlot())
 				.bounds(cx - 190, top + 36, 184, 18).build());
 
-		this.addRenderableWidget(Button.builder(Component.literal("Swap Writer Module"), b -> cycleModuleSlot())
+		this.addRenderableWidget(Button.builder(Component.literal("Pick Writer Module"), b -> openWriterModulePicker())
 				.bounds(cx + 6, top + 36, 184, 18).build());
 
 		// Play / Pause / Loop / Volume / Multi-track
@@ -174,7 +185,7 @@ public class PortableMusicPlayerScreen extends Screen {
 		// Rename Disk & Collect to Playlist row
 		this.diskNameBox = new EditBox(this.font, cx - 190, top + 82, 140, 18, Component.literal("Disk Name"));
 		this.diskNameBox.setMaxLength(48);
-		this.diskNameBox.setValue(discData.diskName() != null ? discData.diskName() : "");
+		this.diskNameBox.setValue(savedDiskName != null ? savedDiskName : (discData.diskName() != null ? discData.diskName() : ""));
 		this.diskNameBox.setHint(Component.literal("Disk name..."));
 		this.addRenderableWidget(this.diskNameBox);
 
@@ -200,7 +211,7 @@ public class PortableMusicPlayerScreen extends Screen {
 		// Track title & Rename Track + Audio Filter
 		this.titleBox = new EditBox(this.font, cx - 190, top + 104, 140, 18, Component.literal("Track Title"));
 		this.titleBox.setMaxLength(48);
-		this.titleBox.setValue(!discData.isBlank() ? discData.title() : "Custom Recording");
+		this.titleBox.setValue(savedTitle != null ? savedTitle : (!discData.isBlank() ? discData.title() : "Custom Recording"));
 		this.addRenderableWidget(this.titleBox);
 
 		this.addRenderableWidget(Button.builder(Component.literal("Rename Trk"), b -> {
@@ -247,6 +258,9 @@ public class PortableMusicPlayerScreen extends Screen {
 		// Audio File Import (.wav, .ogg, .mp3) + Server Link row
 		this.importPathBox = new EditBox(this.font, cx - 190, top + 164, 232, 18, Component.literal("Audio File Path"));
 		this.importPathBox.setMaxLength(512);
+		if (savedImportPath != null) {
+			this.importPathBox.setValue(savedImportPath);
+		}
 		this.importPathBox.setHint(Component.literal("Path to .wav, .ogg, or .mp3..."));
 		this.addRenderableWidget(this.importPathBox);
 
@@ -257,18 +271,58 @@ public class PortableMusicPlayerScreen extends Screen {
 				.bounds(cx + 108, top + 164, 82, 18).build());
 
 		DeviceLinkData link = DeviceSlotHelper.readLinkData(device);
+		BlockPos origin = (minecraft != null && minecraft.player != null) ? minecraft.player.blockPosition() : BlockPos.ZERO;
 		this.addRenderableWidget(Button.builder(
-				Component.literal(ServerLinkUiHelper.describeServer(link.linkedServerId(), link.deviceId())),
-				b -> {
-					if (minecraft != null && minecraft.player != null) {
-						statusMessage = ServerLinkUiHelper.cycleOrToggleHandheld(
-								hand.ordinal(), link.linkedServerId(),
-								minecraft.player.blockPosition(), ServerLinkUiHelper.currentDimId()
-						);
-						init();
-					}
-				}
+				Component.literal(ServerLinkUiHelper.describeServer(link.linkedServerId(), link.deviceId(), origin, ServerLinkUiHelper.currentDimId()) + " [Pick Server]"),
+				b -> openServerPicker()
 		).bounds(cx - 190, top + 188, 380, 18).build());
+	}
+
+	private void openWriterModulePicker() {
+		if (minecraft == null) return;
+		minecraft.gui.setScreen(new ModulePickerScreen(
+				this,
+				"Music Player",
+				ModulePickerScreen.ModuleKind.AUDIO,
+				() -> PortableMusicPlayerItem.getWriterModuleStack(getDevice()),
+				() -> PortableMusicPlayerItem.getWriterTier(getDevice())
+						.map(t -> "Effective Writer: " + t.getDisplayName() + " (" + t.formatSpec() + ")")
+						.orElse("Effective Writer: NONE"),
+				null,
+				() -> DeviceSlotHelper.readLinkData(getDevice()).moduleSourceMode(),
+				mode -> sendAction(MusicPlayerActionC2SPayload.ACTION_SET_MODULE_SOURCE, mode, false, false, 1f, ""),
+				slot -> sendAction(MusicPlayerActionC2SPayload.ACTION_SWAP_MODULE, slot, false, false, 1f, "")
+		));
+	}
+
+	private void openServerPicker() {
+		if (minecraft == null) return;
+		minecraft.gui.setScreen(new ServerPickerScreen(
+				this,
+				"Portable Music Player",
+				hand.ordinal(),
+				Optional.empty(),
+				() -> DeviceSlotHelper.readLinkData(getDevice()).linkedServerId(),
+				() -> DeviceSlotHelper.readLinkData(getDevice()).deviceId(),
+				() -> (minecraft != null && minecraft.player != null) ? minecraft.player.blockPosition() : BlockPos.ZERO
+		));
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (ClientNetworkDirectory.getSnapshotVersion() != lastSnapshotVersion) {
+			init();
+		}
+	}
+
+	@Override
+	public void onLiveNetworkUpdate(@Nullable Boolean actionOk, @Nullable String feedbackMessage) {
+		if (feedbackMessage != null && !feedbackMessage.isBlank()) {
+			this.statusMessage = feedbackMessage;
+			this.statusError = Boolean.FALSE.equals(actionOk);
+		}
+		init();
 	}
 
 	private void initPlaylistTab(int cx, int top, MusicPlayerData data, MusicPlaylistData playlist) {
@@ -392,33 +446,6 @@ public class PortableMusicPlayerScreen extends Screen {
 			}
 		}
 		statusMessage = "No music disc or Custom Disk in inventory!";
-	}
-
-	private void cycleModuleSlot() {
-		if (minecraft == null || minecraft.player == null) return;
-		ItemStack device = getDevice();
-		ItemStack current = PortableMusicPlayerItem.getWriterModuleStack(device);
-		Inventory inv = minecraft.player.getInventory();
-		int curOrd = current.getItem() instanceof AudioUpgradeModuleItem m ? m.getTier().ordinal() : -1;
-
-		int bestSlot = -1;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			ItemStack s = inv.getItem(i);
-			if (s.getItem() instanceof AudioUpgradeModuleItem m && m.getTier().ordinal() > curOrd) {
-				bestSlot = i;
-				break;
-			}
-		}
-		if (bestSlot < 0 && current.isEmpty()) {
-			for (int i = 0; i < inv.getContainerSize(); i++) {
-				if (inv.getItem(i).getItem() instanceof AudioUpgradeModuleItem) {
-					bestSlot = i;
-					break;
-				}
-			}
-		}
-		sendAction(MusicPlayerActionC2SPayload.ACTION_SWAP_MODULE, bestSlot, false, false, 1f, "");
-		statusMessage = bestSlot >= 0 ? "Updated disk writer Audio Module!" : "Ejected Audio Module.";
 	}
 
 	private void toggleLiveRecording(Button button) {
@@ -605,7 +632,7 @@ public class PortableMusicPlayerScreen extends Screen {
 			gui.fill(cx - 60, top + 153, cx - 60 + vuW, top + 159, 0xFF55FF55);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 211, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 211, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

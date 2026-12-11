@@ -1,0 +1,11 @@
+{
+  "block.server.fan": {
+    "subtitle": "subtitles.mediacraft.block.server.fan",
+    "sounds": [
+      {
+        "name": "mediacraft:block/server_fan",
+        "stream": false
+      }
+    ]
+  }
+}

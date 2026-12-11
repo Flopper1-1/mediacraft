@@ -1,5 +1,6 @@
 package com.flopper.mediacraft.block;
 
+import com.flopper.mediacraft.core.ManufacturerIdHelper;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -30,6 +31,7 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 			Collections.newSetFromMap(new ConcurrentHashMap<>());
 
 	private UUID deviceId = UUID.randomUUID();
+	private String manufacturerId = ManufacturerIdHelper.generate();
 	private Optional<UUID> linkedServerId = Optional.empty();
 	private String cameraName = "CAM-01";
 	private float yawOffset = 0.0f;
@@ -64,12 +66,16 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 
 	@Override
 	public void setRemoved() {
+		// Do NOT remove from MediaNetworkState here — chunk unloads on dimension travel would wipe cross-dim feeds!
 		LOADED_CAMERAS.remove(this);
-		if (level instanceof ServerLevel sl) {
-			MediaNetworkState.getServerState().removeCamera(worldPosition, sl.dimension().identifier().toString());
-			linkedServerId.ifPresent(srv -> MediaNetworkState.getServerState().disconnectDevice(srv, getDeviceId()));
-		}
 		super.setRemoved();
+	}
+
+	public String getManufacturerId() {
+		if (!ManufacturerIdHelper.isValid(manufacturerId)) {
+			manufacturerId = ManufacturerIdHelper.generate();
+		}
+		return manufacturerId;
 	}
 
 	public UUID getDeviceId() {
@@ -193,7 +199,8 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 					yawOffset,
 					pitch,
 					zoom,
-					linkedServerId.orElse(null)
+					linkedServerId.orElse(null),
+					getManufacturerId()
 			);
 		}
 	}
@@ -210,6 +217,7 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.store("DeviceId", UUIDUtil.CODEC, getDeviceId());
+		output.putString("ManufacturerId", getManufacturerId());
 		linkedServerId.ifPresent(id -> output.store("LinkedServer", UUIDUtil.CODEC, id));
 		output.putString("CameraName", cameraName);
 		output.putFloat("YawOffset", yawOffset);
@@ -230,6 +238,7 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		this.deviceId = input.read("DeviceId", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
+		this.manufacturerId = ManufacturerIdHelper.ensureValid(input.getStringOr("ManufacturerId", ""));
 		this.linkedServerId = input.read("LinkedServer", UUIDUtil.CODEC);
 		this.cameraName = input.getStringOr("CameraName", "CAM-01");
 		this.yawOffset = input.getFloatOr("YawOffset", 0.0f);

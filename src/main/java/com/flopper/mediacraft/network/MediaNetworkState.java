@@ -51,6 +51,11 @@ public final class MediaNetworkState {
 		public String networkTierId; // nullable if empty
 		public boolean hasVideoModule;
 		public boolean hasAudioModule;
+		public int linkedServerCount = 1;
+		public String clusterSizeLabel = "1x1";
+		public boolean powered = true;
+		public String password = "";
+		public boolean hasPassword = false;
 		public Map<String, ConnectedDevice> connectedDevices = new LinkedHashMap<>();
 		public Map<String, String> bannedDevices = new LinkedHashMap<>();
 
@@ -59,6 +64,12 @@ public final class MediaNetworkState {
 
 		public ServerEntry(UUID serverId, BlockPos pos, String dimId, String name,
 				InternetQualityTier netTier, boolean hasVideoModule, boolean hasAudioModule) {
+			this(serverId, pos, dimId, name, netTier, hasVideoModule, hasAudioModule, 1, "1x1", true, "");
+		}
+
+		public ServerEntry(UUID serverId, BlockPos pos, String dimId, String name,
+				InternetQualityTier netTier, boolean hasVideoModule, boolean hasAudioModule,
+				int linkedServerCount, String clusterSizeLabel, boolean powered, String password) {
 			this.serverId = serverId;
 			this.x = pos.getX();
 			this.y = pos.getY();
@@ -68,6 +79,11 @@ public final class MediaNetworkState {
 			this.networkTierId = netTier != null ? netTier.getId() : null;
 			this.hasVideoModule = hasVideoModule && netTier != null;
 			this.hasAudioModule = hasAudioModule && netTier != null;
+			this.linkedServerCount = Math.max(1, linkedServerCount);
+			this.clusterSizeLabel = (clusterSizeLabel == null || clusterSizeLabel.isBlank()) ? "1x1" : clusterSizeLabel;
+			this.powered = powered;
+			this.password = password != null ? password : "";
+			this.hasPassword = !this.password.isEmpty();
 		}
 
 		public BlockPos pos() {
@@ -76,6 +92,26 @@ public final class MediaNetworkState {
 
 		public InternetQualityTier networkTier() {
 			return (networkTierId == null || networkTierId.isBlank()) ? null : InternetQualityTier.fromId(networkTierId);
+		}
+
+		public int effectiveServerCount() {
+			return Math.max(1, linkedServerCount);
+		}
+
+		public int maxDevices() {
+			InternetQualityTier t = networkTier();
+			return t == null ? 0 : t.getMaxServerDevices(effectiveServerCount());
+		}
+
+		public ServerEntry copyForClient() {
+			ServerEntry copy = new ServerEntry(
+					serverId, pos(), dimId, name, networkTier(), hasVideoModule, hasAudioModule,
+					effectiveServerCount(), clusterSizeLabel, powered, ""
+			);
+			copy.hasPassword = this.hasPassword || (this.password != null && !this.password.isEmpty());
+			copy.connectedDevices = new LinkedHashMap<>(this.connectedDevices);
+			copy.bannedDevices = new LinkedHashMap<>(this.bannedDevices);
+			return copy;
 		}
 	}
 
@@ -113,12 +149,18 @@ public final class MediaNetworkState {
 		public float pitch;
 		public float zoom;
 		public String serverId;
+		public String manufacturerId = "";
 
 		public CameraEntry() {
 		}
 
 		public CameraEntry(BlockPos pos, String dimId, String name, boolean active,
 				float yawOffset, float pitch, float zoom, UUID serverId) {
+			this(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, "");
+		}
+
+		public CameraEntry(BlockPos pos, String dimId, String name, boolean active,
+				float yawOffset, float pitch, float zoom, UUID serverId, String manufacturerId) {
 			this.x = pos.getX();
 			this.y = pos.getY();
 			this.z = pos.getZ();
@@ -129,6 +171,7 @@ public final class MediaNetworkState {
 			this.pitch = pitch;
 			this.zoom = zoom;
 			this.serverId = serverId != null ? serverId.toString() : null;
+			this.manufacturerId = manufacturerId != null ? manufacturerId : "";
 		}
 
 		public BlockPos pos() {
@@ -146,12 +189,19 @@ public final class MediaNetworkState {
 		public int camX, camY, camZ;
 		public String camDimId;
 		public String linkedVideoCamId;
+		public String name = "Monitor-01";
+		public String manufacturerId = "";
 
 		public MonitorEntry() {
 		}
 
 		public MonitorEntry(BlockPos pos, String dimId, InternetQualityTier localTier, UUID linkedServerId,
 				UUID deviceId, BlockPos camPos, String camDimId, UUID linkedVideoCamId) {
+			this(pos, dimId, localTier, linkedServerId, deviceId, camPos, camDimId, linkedVideoCamId, "Monitor-01", "");
+		}
+
+		public MonitorEntry(BlockPos pos, String dimId, InternetQualityTier localTier, UUID linkedServerId,
+				UUID deviceId, BlockPos camPos, String camDimId, UUID linkedVideoCamId, String name, String manufacturerId) {
 			this.x = pos.getX();
 			this.y = pos.getY();
 			this.z = pos.getZ();
@@ -167,6 +217,8 @@ public final class MediaNetworkState {
 				this.camDimId = camDimId;
 			}
 			this.linkedVideoCamId = linkedVideoCamId != null ? linkedVideoCamId.toString() : null;
+			this.name = (name == null || name.isBlank()) ? "Monitor-01" : name;
+			this.manufacturerId = manufacturerId != null ? manufacturerId : "";
 		}
 
 		public BlockPos pos() {
@@ -275,6 +327,17 @@ public final class MediaNetworkState {
 		return GSON.toJson(data);
 	}
 
+	public synchronized String toClientSnapshotJson() {
+		SnapshotData safe = new SnapshotData();
+		for (Map.Entry<String, ServerEntry> e : data.servers.entrySet()) {
+			safe.servers.put(e.getKey(), e.getValue().copyForClient());
+		}
+		safe.waps = data.waps;
+		safe.cameras = data.cameras;
+		safe.monitors = data.monitors;
+		return GSON.toJson(safe);
+	}
+
 	public synchronized void loadFromSnapshotJson(String json) {
 		if (json == null || json.isBlank()) {
 			this.data = new SnapshotData();
@@ -299,10 +362,20 @@ public final class MediaNetworkState {
 			UUID serverId, BlockPos pos, String dimId, String name,
 			InternetQualityTier netTier, boolean hasVideo, boolean hasAudio
 	) {
+		registerOrUpdateServer(serverId, pos, dimId, name, netTier, hasVideo, hasAudio, 1, "1x1", true, "");
+	}
+
+	public synchronized void registerOrUpdateServer(
+			UUID serverId, BlockPos pos, String dimId, String name,
+			InternetQualityTier netTier, boolean hasVideo, boolean hasAudio,
+			int linkedServerCount, String clusterSizeLabel, boolean powered, String password
+	) {
 		if (serverId == null || pos == null || dimId == null) return;
 		ServerEntry existing = data.servers.get(serverId.toString());
+		String safePass = password != null ? password : "";
 		if (existing == null) {
-			existing = new ServerEntry(serverId, pos, dimId, name, netTier, hasVideo, hasAudio);
+			existing = new ServerEntry(serverId, pos, dimId, name, netTier, hasVideo, hasAudio,
+					linkedServerCount, clusterSizeLabel, powered, safePass);
 			data.servers.put(serverId.toString(), existing);
 		} else {
 			existing.x = pos.getX();
@@ -313,6 +386,11 @@ public final class MediaNetworkState {
 			existing.networkTierId = netTier != null ? netTier.getId() : null;
 			existing.hasVideoModule = hasVideo && netTier != null;
 			existing.hasAudioModule = hasAudio && netTier != null;
+			existing.linkedServerCount = Math.max(1, linkedServerCount);
+			existing.clusterSizeLabel = (clusterSizeLabel == null || clusterSizeLabel.isBlank()) ? "1x1" : clusterSizeLabel;
+			existing.powered = powered;
+			existing.password = safePass;
+			existing.hasPassword = !safePass.isEmpty();
 			trimConnectedOverCap(existing, netTier);
 		}
 		saveToDisk();
@@ -323,7 +401,7 @@ public final class MediaNetworkState {
 			entry.connectedDevices.clear();
 			return;
 		}
-		int cap = tier.getMaxServerDevices();
+		int cap = tier.getMaxServerDevices(entry.effectiveServerCount());
 		while (entry.connectedDevices.size() > cap) {
 			var it = entry.connectedDevices.entrySet().iterator();
 			if (it.hasNext()) {
@@ -353,12 +431,22 @@ public final class MediaNetworkState {
 			UUID serverId, UUID deviceId, String label, String deviceType, String ownerName,
 			BlockPos devicePos, String deviceDim
 	) {
+		return connectDevice(serverId, deviceId, label, deviceType, ownerName, devicePos, deviceDim, "");
+	}
+
+	public synchronized ConnectResult connectDevice(
+			UUID serverId, UUID deviceId, String label, String deviceType, String ownerName,
+			BlockPos devicePos, String deviceDim, String providedPassword
+	) {
 		if (serverId == null || deviceId == null) {
 			return new ConnectResult(false, "Invalid server or device ID.");
 		}
 		ServerEntry srv = data.servers.get(serverId.toString());
 		if (srv == null) {
 			return new ConnectResult(false, "Server not found or unloaded.");
+		}
+		if (!srv.powered) {
+			return new ConnectResult(false, srv.name + " is turned OFF!");
 		}
 		InternetQualityTier tier = srv.networkTier();
 		if (tier == null) {
@@ -367,6 +455,13 @@ public final class MediaNetworkState {
 		String devKey = deviceId.toString();
 		if (srv.bannedDevices.containsKey(devKey)) {
 			return new ConnectResult(false, "Device is BANNED on " + srv.name + "!");
+		}
+		if (srv.hasPassword) {
+			String supplied = providedPassword != null ? providedPassword : "";
+			String expected = srv.password != null ? srv.password : "";
+			if (!expected.equals(supplied)) {
+				return new ConnectResult(false, "Incorrect password for " + srv.name + "!");
+			}
 		}
 		WirelessNetworkGraph.EffectiveConnection conn = WirelessNetworkGraph.resolveConnection(
 				srv.pos(), srv.dimId, tier, devicePos, deviceDim, getWapNodes()
@@ -377,13 +472,14 @@ public final class MediaNetworkState {
 			}
 			return new ConnectResult(false, "Out of range of " + srv.name + " (" + conn.effectiveRange() + "m)!");
 		}
-		if (!srv.connectedDevices.containsKey(devKey) && srv.connectedDevices.size() >= tier.getMaxServerDevices()) {
-			return new ConnectResult(false, srv.name + " is full (" + tier.getMaxServerDevices() + "/" + tier.getMaxServerDevices() + " devices)!");
+		int maxCap = srv.maxDevices();
+		if (!srv.connectedDevices.containsKey(devKey) && srv.connectedDevices.size() >= maxCap) {
+			return new ConnectResult(false, srv.name + " is full (" + maxCap + "/" + maxCap + " devices)!");
 		}
 		srv.connectedDevices.put(devKey, new ConnectedDevice(deviceId, label, deviceType, ownerName));
 		saveToDisk();
 		return new ConnectResult(true, "Connected to " + srv.name + " (" + srv.connectedDevices.size()
-				+ "/" + tier.getMaxServerDevices() + ")");
+				+ "/" + maxCap + ")");
 	}
 
 	public synchronized void disconnectDevice(UUID serverId, UUID deviceId) {
@@ -422,6 +518,9 @@ public final class MediaNetworkState {
 		ServerEntry srv = data.servers.get(serverId.toString());
 		if (srv == null) {
 			return StreamedModules.none("Server offline");
+		}
+		if (!srv.powered) {
+			return StreamedModules.none(srv.name + " is OFF");
 		}
 		InternetQualityTier tier = srv.networkTier();
 		if (tier == null) {
@@ -486,8 +585,16 @@ public final class MediaNetworkState {
 			BlockPos pos, String dimId, String name, boolean active,
 			float yawOffset, float pitch, float zoom, UUID serverId
 	) {
+		registerOrUpdateCamera(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, "");
+	}
+
+	public synchronized void registerOrUpdateCamera(
+			BlockPos pos, String dimId, String name, boolean active,
+			float yawOffset, float pitch, float zoom, UUID serverId, String manufacturerId
+	) {
 		if (pos == null || dimId == null) return;
-		data.cameras.put(blockKey(pos, dimId), new CameraEntry(pos, dimId, name, active, yawOffset, pitch, zoom, serverId));
+		data.cameras.put(blockKey(pos, dimId),
+				new CameraEntry(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, manufacturerId));
 		saveToDisk();
 	}
 
@@ -507,9 +614,17 @@ public final class MediaNetworkState {
 			BlockPos pos, String dimId, InternetQualityTier localTier, UUID linkedServerId,
 			UUID deviceId, BlockPos camPos, String camDimId, UUID linkedVideoCamId
 	) {
+		registerOrUpdateMonitor(pos, dimId, localTier, linkedServerId, deviceId, camPos, camDimId, linkedVideoCamId, "Monitor-01", "");
+	}
+
+	public synchronized void registerOrUpdateMonitor(
+			BlockPos pos, String dimId, InternetQualityTier localTier, UUID linkedServerId,
+			UUID deviceId, BlockPos camPos, String camDimId, UUID linkedVideoCamId,
+			String name, String manufacturerId
+	) {
 		if (pos == null || dimId == null) return;
 		data.monitors.put(blockKey(pos, dimId),
-				new MonitorEntry(pos, dimId, localTier, linkedServerId, deviceId, camPos, camDimId, linkedVideoCamId));
+				new MonitorEntry(pos, dimId, localTier, linkedServerId, deviceId, camPos, camDimId, linkedVideoCamId, name, manufacturerId));
 		saveToDisk();
 	}
 

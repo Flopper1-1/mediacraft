@@ -9,6 +9,7 @@ import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
@@ -17,39 +18,111 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
+import java.util.Collections;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
- * Network Server BlockEntity:
- * - Holds an Internet Upgrade Module defining range, max connected devices (3/6/9/16/50),
+ * Network Server BlockEntity (supports linked square/rectangle same-facing clusters):
+ * - Holds an Internet Upgrade Module defining range, max connected devices (3/6/9/16/50 + cluster bonus),
  *   and cross-dimensional capability (Diamond/Netherite).
- * - Holds Video and Audio Upgrade Modules that MUST match the Server Network Module tier,
- *   streaming those modules' capabilities to any connected device.
+ * - Holds Video and Audio Upgrade Modules that MUST match the Server Network Module tier.
+ * - Supports turning ON/OFF and optional connection password.
  */
 public class ServerBlockEntity extends BlockEntity {
+	private static final Set<ServerBlockEntity> LOADED_SERVERS =
+			Collections.newSetFromMap(new ConcurrentHashMap<>());
+
+	private BlockPos controllerPos;
+	private int clusterWidth = 1;
+	private int clusterHeight = 1;
+	private int clusterDepth = 1;
+	private boolean isController = true;
+
 	private UUID serverId = UUID.randomUUID();
 	private String serverName = "Server-01";
+	private boolean powered = true;
+	private String password = "";
+	private boolean hasPasswordClient = false;
+
 	private ItemStack networkModule = ItemStack.EMPTY;
 	private ItemStack videoModule = ItemStack.EMPTY;
 	private ItemStack audioModule = ItemStack.EMPTY;
 
 	public ServerBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlockEntities.SERVER, pos, state);
+		this.controllerPos = pos;
+		LOADED_SERVERS.add(this);
+	}
+
+	public static Set<ServerBlockEntity> getLoadedServers() {
+		return LOADED_SERVERS;
+	}
+
+	public BlockPos getControllerPos() {
+		return controllerPos != null ? controllerPos : worldPosition;
+	}
+
+	public int getClusterWidth() {
+		return Math.max(1, clusterWidth);
+	}
+
+	public int getClusterHeight() {
+		return Math.max(1, clusterHeight);
+	}
+
+	public int getClusterDepth() {
+		return Math.max(1, clusterDepth);
+	}
+
+	public int getClusterServerCount() {
+		return getClusterWidth() * getClusterHeight() * getClusterDepth();
+	}
+
+	public String getClusterSizeLabel() {
+		if (getClusterDepth() > 1 && getClusterHeight() == 1) {
+			return getClusterWidth() + "x" + getClusterDepth();
+		}
+		return getClusterWidth() + "x" + getClusterHeight();
+	}
+
+	public boolean isController() {
+		return isController;
 	}
 
 	public UUID getServerId() {
+		if (serverId == null) {
+			serverId = UUID.randomUUID();
+		}
 		return serverId;
 	}
 
 	public String getServerName() {
 		return serverName;
+	}
+
+	public boolean isPowered() {
+		return powered;
+	}
+
+	public String getPassword() {
+		return password != null ? password : "";
+	}
+
+	public boolean hasPassword() {
+		if (level != null && level.isClientSide()) {
+			return hasPasswordClient;
+		}
+		return password != null && !password.isEmpty();
 	}
 
 	public ItemStack getNetworkModule() {
@@ -64,11 +137,22 @@ public class ServerBlockEntity extends BlockEntity {
 		return audioModule;
 	}
 
+	public Direction getFacing() {
+		BlockState st = getBlockState();
+		return st.hasProperty(ServerBlock.FACING) ? st.getValue(ServerBlock.FACING) : Direction.NORTH;
+	}
+
 	public Optional<InternetQualityTier> getNetworkTier() {
 		if (networkModule.getItem() instanceof InternetUpgradeModuleItem mod) {
 			return Optional.of(mod.getTier());
 		}
 		return Optional.empty();
+	}
+
+	public int getEffectiveMaxDevices() {
+		return getNetworkTier()
+				.map(t -> t.getMaxServerDevices(getClusterServerCount()))
+				.orElse(0);
 	}
 
 	public Optional<VideoQualityTier> getVideoTier() {
@@ -95,6 +179,25 @@ public class ServerBlockEntity extends BlockEntity {
 			clean = clean.substring(0, 32);
 		}
 		this.serverName = clean;
+		syncToClientsAndRegistry();
+	}
+
+	public void setPowered(boolean powered) {
+		if (this.powered == powered) {
+			return;
+		}
+		this.powered = powered;
+		syncClusterPoweredBlockStates();
+		syncToClientsAndRegistry();
+	}
+
+	public void setPassword(String pass) {
+		String clean = pass != null ? pass.trim() : "";
+		if (clean.length() > 32) {
+			clean = clean.substring(0, 32);
+		}
+		this.password = clean;
+		this.hasPasswordClient = !clean.isEmpty();
 		syncToClientsAndRegistry();
 	}
 
@@ -160,33 +263,112 @@ public class ServerBlockEntity extends BlockEntity {
 		return true;
 	}
 
+	public void applyClusterLayout(BlockPos controllerPos, int width, int height, int depth, boolean isController) {
+		boolean changed = !controllerPos.equals(this.controllerPos)
+				|| this.clusterWidth != width
+				|| this.clusterHeight != height
+				|| this.clusterDepth != depth
+				|| this.isController != isController;
+		this.controllerPos = controllerPos;
+		this.clusterWidth = Math.max(1, width);
+		this.clusterHeight = Math.max(1, height);
+		this.clusterDepth = Math.max(1, depth);
+		this.isController = isController;
+		if (changed) {
+			syncToClientsAndRegistry();
+		} else if (isController) {
+			pushToServerRegistry();
+		}
+	}
+
+	public void syncPoweredBlockState(boolean nextPowered) {
+		if (level != null && !level.isClientSide()) {
+			BlockState st = getBlockState();
+			if (st.hasProperty(ServerBlock.POWERED) && st.getValue(ServerBlock.POWERED) != nextPowered) {
+				level.setBlock(worldPosition, st.setValue(ServerBlock.POWERED, nextPowered), 3);
+			}
+		}
+	}
+
+	private void syncClusterPoweredBlockStates() {
+		if (!(level instanceof ServerLevel sl)) return;
+		BlockPos ctrlPos = getControllerPos();
+		for (ServerBlockEntity other : LOADED_SERVERS) {
+			if (other.getLevel() == sl && ctrlPos.equals(other.getControllerPos())) {
+				other.powered = this.powered;
+				other.syncPoweredBlockState(this.powered);
+			}
+		}
+	}
+
+	public boolean hasPersistentState() {
+		return !networkModule.isEmpty()
+				|| !videoModule.isEmpty()
+				|| !audioModule.isEmpty()
+				|| !powered
+				|| (password != null && !password.isEmpty())
+				|| !"Server-01".equals(serverName);
+	}
+
+	public void transferStateFrom(ServerBlockEntity source) {
+		if (source == null || source == this) {
+			return;
+		}
+		this.serverId = source.getServerId();
+		this.serverName = source.serverName;
+		this.powered = source.powered;
+		this.password = source.password;
+		this.hasPasswordClient = !this.password.isEmpty();
+		this.networkModule = source.networkModule.isEmpty() ? ItemStack.EMPTY : source.networkModule.copy();
+		this.videoModule = source.videoModule.isEmpty() ? ItemStack.EMPTY : source.videoModule.copy();
+		this.audioModule = source.audioModule.isEmpty() ? ItemStack.EMPTY : source.audioModule.copy();
+		syncToClientsAndRegistry();
+	}
+
+	public void clearStateWithoutSync() {
+		this.networkModule = ItemStack.EMPTY;
+		this.videoModule = ItemStack.EMPTY;
+		this.audioModule = ItemStack.EMPTY;
+		this.password = "";
+		this.hasPasswordClient = false;
+	}
+
 	public void pushToServerRegistry() {
 		if (level instanceof ServerLevel sl) {
-			MediaNetworkState.getServerState().registerOrUpdateServer(
-					serverId,
-					worldPosition,
-					sl.dimension().identifier().toString(),
-					serverName,
-					getNetworkTier().orElse(null),
-					getVideoTier().isPresent(),
-					getAudioTier().isPresent()
-			);
+			if (isController) {
+				MediaNetworkState.getServerState().registerOrUpdateServer(
+						getServerId(),
+						worldPosition,
+						sl.dimension().identifier().toString(),
+						serverName,
+						getNetworkTier().orElse(null),
+						getVideoTier().isPresent(),
+						getAudioTier().isPresent(),
+						getClusterServerCount(),
+						getClusterSizeLabel(),
+						powered,
+						getPassword()
+				);
+			} else {
+				// Non-controller cluster blocks never register duplicate server entries
+				MediaNetworkState.getServerState().removeServer(getServerId());
+			}
 		}
 	}
 
 	@Override
-	public void setLevel(net.minecraft.world.level.Level level) {
+	public void setLevel(Level level) {
 		super.setLevel(level);
-		if (!level.isClientSide()) {
+		if (!level.isClientSide() && isController) {
 			pushToServerRegistry();
 		}
 	}
 
 	@Override
 	public void setRemoved() {
-		if (level instanceof ServerLevel) {
-			MediaNetworkState.getServerState().removeServer(serverId);
-		}
+		// NOTE: Do NOT remove from MediaNetworkState here — setRemoved() also fires on chunk unload
+		// (e.g. when changing dimensions). Block removal cleanup is handled by ServerBlock.playerWillDestroy/removal.
+		LOADED_SERVERS.remove(this);
 		super.setRemoved();
 	}
 
@@ -201,8 +383,17 @@ public class ServerBlockEntity extends BlockEntity {
 	@Override
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
-		output.store("ServerId", UUIDUtil.CODEC, serverId);
+		output.store("ControllerPos", BlockPos.CODEC, getControllerPos());
+		output.putInt("ClusterW", clusterWidth);
+		output.putInt("ClusterH", clusterHeight);
+		output.putInt("ClusterD", clusterDepth);
+		output.putBoolean("IsController", isController);
+		output.store("ServerId", UUIDUtil.CODEC, getServerId());
 		output.putString("ServerName", serverName);
+		output.putBoolean("Powered", powered);
+		if (password != null && !password.isEmpty()) {
+			output.putString("ServerPassword", password);
+		}
 		if (!networkModule.isEmpty()) {
 			output.store("NetModule", ItemStack.CODEC, networkModule);
 		}
@@ -217,16 +408,34 @@ public class ServerBlockEntity extends BlockEntity {
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
+		this.controllerPos = input.read("ControllerPos", BlockPos.CODEC).orElse(worldPosition);
+		this.clusterWidth = Math.max(1, input.getIntOr("ClusterW", 1));
+		this.clusterHeight = Math.max(1, input.getIntOr("ClusterH", 1));
+		this.clusterDepth = Math.max(1, input.getIntOr("ClusterD", 1));
+		this.isController = input.getBooleanOr("IsController", true);
 		this.serverId = input.read("ServerId", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
 		this.serverName = input.getStringOr("ServerName", "Server-01");
+		this.powered = input.getBooleanOr("Powered", true);
+		if (input.getBooleanOr("IsClientSync", false)) {
+			this.password = "";
+			this.hasPasswordClient = input.getBooleanOr("HasPassword", false);
+		} else {
+			this.password = input.getStringOr("ServerPassword", "");
+			this.hasPasswordClient = !this.password.isEmpty();
+		}
 		this.networkModule = input.read("NetModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		this.videoModule = input.read("VideoModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
 		this.audioModule = input.read("AudioModule", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+		LOADED_SERVERS.add(this);
 	}
 
 	@Override
 	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-		return saveWithoutMetadata(registries);
+		CompoundTag tag = saveWithoutMetadata(registries);
+		tag.remove("ServerPassword");
+		tag.putBoolean("IsClientSync", true);
+		tag.putBoolean("HasPassword", hasPassword());
+		return tag;
 	}
 
 	@Override

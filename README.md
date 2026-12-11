@@ -9,7 +9,7 @@
   ![Minecraft](https://img.shields.io/badge/Minecraft-26.3-62B47A?style=for-the-badge)
   ![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-0.20.1-DBD0B4?style=for-the-badge)
   ![Java](https://img.shields.io/badge/Java-25-ED8B00?style=for-the-badge)
-  ![Version](https://img.shields.io/badge/Version-2.0.0--pre.1-orange?style=for-the-badge)
+  ![Version](https://img.shields.io/badge/Version-2.0.0--pre.2-orange?style=for-the-badge)
   ![Iris Shaders](https://img.shields.io/badge/Iris%20Shaders-Compatible-7E57C2?style=for-the-badge)
   ![Simple Voice Chat](https://img.shields.io/badge/Voice%20Chat-Supported-2196F3?style=for-the-badge)
   ![License](https://img.shields.io/badge/License-CC0--1.0-blue?style=for-the-badge)
@@ -69,16 +69,16 @@
 
 All recording devices, Monitors, Servers, and Wireless Access Points **start with NO modules installed**:
 
-| Tier | Audio Upgrade Module | Video Upgrade Module | Internet Upgrade Module | Server Device Limit &amp; Scope |
+| Tier | Audio Upgrade Module | Video Upgrade Module | Internet Upgrade Module | Server Device Limit &amp; Bonus / Server |
 |:---|:---|:---|:---|:---|
 | **None Installed** | Playback only (cannot record/write audio) | Cannot capture video or photos | Wired Redstone link only (Monitors ↔ Cams) | Offline (0 devices) |
-| **Copper** | `16 kbps` Mono | `144p` (`256×144`) @ `10 fps` | `40` blocks | Max **`3`** devices (Same Dim) |
-| **Iron** | `32 kbps` Mono | `480p` (`854×480`) @ `20 fps` | `100` blocks | Max **`6`** devices (Same Dim) |
-| **Gold** | `96 kbps` Stereo | `720p` (`1280×720`) @ `60 fps` | `250` blocks | Max **`9`** devices (Same Dim) |
-| **Diamond** | `128 kbps` Stereo + Tier 1 Filters | `1440p` (`2560×1440`) @ `120 fps` | `500` blocks + **Cross-Dim** | Max **`16`** devices + **Cross-Dim** |
-| **Netherite** | `256 kbps` Stereo + Tier 2 Filters &amp; Sliders | `4K` (`3840×2160`) @ `200 fps` | `2000` blocks + **Cross-Dim** | Max **`50`** devices + **Cross-Dim** |
+| **Copper** | `16 kbps` Mono | `144p` (`256×144`) @ `10 fps` | `40` blocks | Base **`3`** (`+2` per extra linked Server) |
+| **Iron** | `32 kbps` Mono | `480p` (`854×480`) @ `20 fps` | `100` blocks | Base **`6`** (`+4` per extra linked Server) |
+| **Gold** | `96 kbps` Stereo | `720p` (`1280×720`) @ `60 fps` | `250` blocks | Base **`9`** (`+6` per extra linked Server) |
+| **Diamond** | `128 kbps` Stereo + Tier 1 Filters | `1440p` (`2560×1440`) @ `120 fps` | `500` blocks + **Cross-Dim** | Base **`16`** (`+9` per extra) + **Cross-Dim** |
+| **Netherite** | `256 kbps` Stereo + Tier 2 Filters &amp; Sliders | `4K` (`3840×2160`) @ `200 fps` | `2000` blocks + **Cross-Dim** | Base **`50`** (`+13` per extra) + **Cross-Dim** |
 
-> **Server Tier Rule:** Plugged Video &amp; Audio Modules inside a **Server** block must match the exact tier of the Server's Network Module (`Copper` net ↔ `Copper` video/audio, etc.).
+> **Server Cluster & Tier Rules:** Plugged Video &amp; Audio Modules inside a **Server** block must match the exact tier of its Network Module. Placing adjacent same-facing Servers in a complete **square or rectangle** merges them into a shared cluster with passive fan cooling sound, power ON/OFF toggle, optional connection password, Server/Module Pickers, and upgraded device capacity!
 
 ---
 
@@ -89,7 +89,8 @@ All recording devices, Monitors, Servers, and Wireless Access Points **start wit
 | **Server Module Streaming** | Connect handheld cameras, music players, Security Cameras, or Monitors to a **Server** (`Shift+Right-Click` Server with handheld device, or via **Server** button in any device menu) to stream Video/Audio/Internet modules wirelessly. |
 | **Wireless Access Points** | Place a **Wireless Access Point** with an Internet Module; any internet-capable device, Monitor, or Server in range adopts the WAP's range (including multi-hop WAP relays and Diamond+ cross-dimension reach). |
 | **Video Camera Live Stream** | Equip a Video Camera with an Internet Module (`Swap Net Mod` or via Server) and `Shift+Right-Click` a Monitor (or click **Link Monitor**) to stream live to that Monitor without needing a Flash Drive. Monitor's effective Internet tier controls max streaming distance. |
-| **Storage Caps & Renaming** | Custom Audio Disks and Flash Drives each hold multiple tracks/clips up to **`20:00` combined**. Disks, drives, tracks, and clips can all be renamed in-game. |
+| **Storage Caps & Renaming** | Custom Audio Disks and Flash Drives each hold multiple tracks/clips up to **`20:00` combined**. Disks, drives, tracks, clips, Servers, and Monitors can all be renamed in-game, while cameras &amp; Monitors carry unique **12-char alphanumeric Manufacturer IDs**. |
+| **FPM Lock & Pickers** | Switching perspective (`F5`) stays invisible to video capture—recordings &amp; live streams stay locked in **First-Person Mode (FPM)**. Pick any server or module via live-updating **Server Picker** &amp; **Module Picker** menus. |
 | **PC Video Export & Playback** | Export clips to uncompressed `.avi` in `<minecraft>/mediacraft_exports/`, scrub timelines, go fullscreen, apply Diamond/Netherite filters, and use free optimization downscaling. |
 | **Headphones & Bodycam** | Helmet-slot **Headphones** mute outside audio for your ears while still capturing it cleanly for recordings. Smithing **Bodycam Attachment** + Helmet/Chestplate needs **no** mineral ingot. |
 
@@ -101,18 +102,18 @@ MediaCraft includes **18 custom advancements** under the **MediaCraft** root tab
 
 - **Audio Branch**: *Portable Jams* → *Mixtape Master* → *Unlimited DJ*, plus *Studio Engineer* and *Total Silence*
 - **Photo & Video Branch**: *Say Cheese!* → *Lights, Camera, Action!* → *Hands-Free Ops* and *4K Cinema*
-- **Surveillance & Network Branch**: *Always Watching* → *Big Brother* → *Wall-Sized Screen*, plus *Cutting the Cord* → *SysAdmin* / *Range Extender* / *Global Surveillance* → *Interdimensional Feed*
+- **Surveillance & Network Branch**: *Always Watching* → *Big Brother* → *Wall-Sized Screen*, plus *Cutting the Cord* → *SysAdmin* / *Range Extender* / *Global Surveillance* → *Interdimensional Cable*
 
 ---
 
 ## Installation
 
 ### Option 1: Modrinth Modpack (`.mrpack`) — Recommended
-Download `mediacraft-2.0.0-pre.1.mrpack` from the [Releases](https://github.com/Flopper1-1/mediacraft/releases) page and open/import it directly in the **Modrinth App** or **Prism Launcher**. It bundles MediaCraft alongside the compatible versions of Fabric API, Simple Voice Chat, Sodium, and Iris Shaders.
+Download `mediacraft-2.0.0-pre.2.mrpack` from the [Releases](https://github.com/Flopper1-1/mediacraft/releases) page and open/import it directly in the **Modrinth App** or **Prism Launcher**. It bundles MediaCraft alongside the compatible versions of Fabric API, Simple Voice Chat, Sodium, and Iris Shaders.
 
 ### Option 2: Manual Fabric Installation (`.jar`)
 1. Install **Minecraft `26.3`** with **Fabric Loader `>=0.20.1`** and **Java `25`**.
-2. Drop **Fabric API** (`0.169.0+26.3` or newer for `26.3`) and `mediacraft-2.0.0-pre.1.jar` into your `mods/` folder.
+2. Drop **Fabric API** (`0.169.0+26.3` or newer for `26.3`) and `mediacraft-2.0.0-pre.2.jar` into your `mods/` folder.
 3. *(Optional)* Install **Simple Voice Chat** for live player voice capture and **Iris Shaders** + **Sodium** for full shader compatibility.
 
 ---
@@ -128,8 +129,8 @@ cd mediacraft
 ```
 
 Generated artifacts in `build/libs/`:
-- **Mod JAR**: `build/libs/mediacraft-2.0.0-pre.1.jar`
-- **Modrinth Modpack**: `build/libs/mediacraft-2.0.0-pre.1.mrpack`
+- **Mod JAR**: `build/libs/mediacraft-2.0.0-pre.2.jar`
+- **Modrinth Modpack**: `build/libs/mediacraft-2.0.0-pre.2.mrpack`
 
 ---
 

@@ -474,20 +474,29 @@ public final class ModDataComponents {
 
 	/**
 	 * Persistent Server & Monitor live-streaming identity/link component on handheld devices.
+	 * moduleSourceMode: 0 = Auto (Best), 1 = Prefer Server, 2 = Local Only
 	 */
 	public record DeviceLinkData(
 			UUID deviceId,
 			Optional<UUID> linkedServerId,
 			Optional<net.minecraft.core.BlockPos> streamMonitorPos,
 			Optional<Identifier> streamMonitorDim,
-			boolean liveStreaming
+			boolean liveStreaming,
+			String manufacturerId,
+			int moduleSourceMode
 	) {
+		public static final int SOURCE_AUTO = 0;
+		public static final int SOURCE_PREFER_SERVER = 1;
+		public static final int SOURCE_LOCAL_ONLY = 2;
+
 		public static final Codec<DeviceLinkData> CODEC = RecordCodecBuilder.create(inst -> inst.group(
 				UUIDUtil.CODEC.fieldOf("device_id").forGetter(DeviceLinkData::deviceId),
 				UUIDUtil.CODEC.optionalFieldOf("linked_server_id").forGetter(DeviceLinkData::linkedServerId),
 				net.minecraft.core.BlockPos.CODEC.optionalFieldOf("stream_monitor_pos").forGetter(DeviceLinkData::streamMonitorPos),
 				Identifier.CODEC.optionalFieldOf("stream_monitor_dim").forGetter(DeviceLinkData::streamMonitorDim),
-				Codec.BOOL.optionalFieldOf("live_streaming", false).forGetter(DeviceLinkData::liveStreaming)
+				Codec.BOOL.optionalFieldOf("live_streaming", false).forGetter(DeviceLinkData::liveStreaming),
+				Codec.STRING.optionalFieldOf("manufacturer_id", "").forGetter(DeviceLinkData::manufacturerId),
+				Codec.INT.optionalFieldOf("module_source_mode", 0).forGetter(DeviceLinkData::moduleSourceMode)
 		).apply(inst, DeviceLinkData::new));
 
 		public static final StreamCodec<RegistryFriendlyByteBuf, DeviceLinkData> STREAM_CODEC = StreamCodec.composite(
@@ -496,27 +505,58 @@ public final class ModDataComponents {
 				ByteBufCodecs.optional(net.minecraft.core.BlockPos.STREAM_CODEC), DeviceLinkData::streamMonitorPos,
 				ByteBufCodecs.optional(Identifier.STREAM_CODEC), DeviceLinkData::streamMonitorDim,
 				ByteBufCodecs.BOOL, DeviceLinkData::liveStreaming,
+				ByteBufCodecs.STRING_UTF8, DeviceLinkData::manufacturerId,
+				ByteBufCodecs.VAR_INT, DeviceLinkData::moduleSourceMode,
 				DeviceLinkData::new
 		);
 
 		public static DeviceLinkData createNew() {
-			return new DeviceLinkData(UUID.randomUUID(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+			return new DeviceLinkData(
+					UUID.randomUUID(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+					ManufacturerIdHelper.generate(), SOURCE_AUTO
+			);
 		}
 
 		public DeviceLinkData withServer(Optional<UUID> serverId) {
 			return new DeviceLinkData(deviceId, serverId != null ? serverId : Optional.empty(),
-					streamMonitorPos, streamMonitorDim, liveStreaming);
+					streamMonitorPos, streamMonitorDim, liveStreaming, ensureMfr(manufacturerId), moduleSourceMode);
 		}
 
 		public DeviceLinkData withStreamMonitor(Optional<net.minecraft.core.BlockPos> pos, Optional<Identifier> dim, boolean streaming) {
 			return new DeviceLinkData(deviceId, linkedServerId,
 					pos != null ? pos : Optional.empty(),
 					dim != null ? dim : Optional.empty(),
-					streaming);
+					streaming, ensureMfr(manufacturerId), moduleSourceMode);
 		}
 
 		public DeviceLinkData withLiveStreaming(boolean streaming) {
-			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, streaming);
+			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, streaming,
+					ensureMfr(manufacturerId), moduleSourceMode);
+		}
+
+		public DeviceLinkData withManufacturerId(String id) {
+			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, liveStreaming,
+					ManufacturerIdHelper.ensureValid(id), moduleSourceMode);
+		}
+
+		public DeviceLinkData withModuleSourceMode(int mode) {
+			int clamped = Math.max(0, Math.min(2, mode));
+			return new DeviceLinkData(deviceId, linkedServerId, streamMonitorPos, streamMonitorDim, liveStreaming,
+					ensureMfr(manufacturerId), clamped);
+		}
+
+		public DeviceLinkData ensureManufacturerId() {
+			return ManufacturerIdHelper.isValid(manufacturerId)
+					? this
+					: withManufacturerId(ManufacturerIdHelper.generate());
+		}
+
+		public String safeManufacturerId() {
+			return ManufacturerIdHelper.isValid(manufacturerId) ? manufacturerId : "";
+		}
+
+		private static String ensureMfr(String id) {
+			return id != null ? id : "";
 		}
 	}
 

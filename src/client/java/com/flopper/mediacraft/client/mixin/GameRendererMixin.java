@@ -77,6 +77,7 @@ public class GameRendererMixin implements GameRendererCaptureHelper {
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void mediacraft$captureActiveSecurityCamera(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
 		LiveSecurityCameraRenderer.maybeRenderNextCamera((GameRenderer) (Object) this, deltaTracker, renderLevel);
+		ShaderFramebufferCapture.getInstance().maybeCaptureFirstPersonPass((GameRenderer) (Object) this, deltaTracker, renderLevel);
 	}
 
 	@Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
@@ -88,7 +89,7 @@ public class GameRendererMixin implements GameRendererCaptureHelper {
 
 	@Inject(method = "renderLevel", at = @At("TAIL"))
 	private void mediacraft$capturePostShaderFrame(CallbackInfo ci) {
-		if (!LiveSecurityCameraRenderer.isCapturing()) {
+		if (!LiveSecurityCameraRenderer.isCapturing() && !ShaderFramebufferCapture.getInstance().isFirstPersonCapturing()) {
 			ShaderFramebufferCapture.getInstance().onPostLevelRender();
 		}
 	}

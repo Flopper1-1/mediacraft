@@ -1,6 +1,7 @@
 package com.flopper.mediacraft.block;
 
 import com.flopper.mediacraft.core.InternetQualityTier;
+import com.flopper.mediacraft.core.ManufacturerIdHelper;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
@@ -39,6 +40,9 @@ public class MonitorBlockEntity extends BlockEntity {
 	private boolean isController = true;
 
 	private UUID deviceId = UUID.randomUUID();
+	private String monitorName = "Monitor-01";
+	private String manufacturerId = ManufacturerIdHelper.generate();
+	private int moduleSourceMode = 0;
 	private Optional<BlockPos> linkedCameraPos = Optional.empty();
 	private Optional<Identifier> linkedCameraDim = Optional.empty();
 	private Optional<UUID> linkedVideoCameraId = Optional.empty();
@@ -76,11 +80,8 @@ public class MonitorBlockEntity extends BlockEntity {
 
 	@Override
 	public void setRemoved() {
+		// Do NOT remove from MediaNetworkState here — chunk unloads on dimension travel would wipe cross-dim links!
 		LOADED_MONITORS.remove(this);
-		if (level instanceof ServerLevel sl) {
-			MediaNetworkState.getServerState().removeMonitor(worldPosition, sl.dimension().identifier().toString());
-			linkedServerId.ifPresent(srv -> MediaNetworkState.getServerState().disconnectDevice(srv, deviceId));
-		}
 		super.setRemoved();
 	}
 
@@ -105,6 +106,35 @@ public class MonitorBlockEntity extends BlockEntity {
 			deviceId = UUID.randomUUID();
 		}
 		return deviceId;
+	}
+
+	public String getMonitorName() {
+		return (monitorName == null || monitorName.isBlank()) ? "Monitor-01" : monitorName;
+	}
+
+	public String getManufacturerId() {
+		if (!ManufacturerIdHelper.isValid(manufacturerId)) {
+			manufacturerId = ManufacturerIdHelper.generate();
+		}
+		return manufacturerId;
+	}
+
+	public int getModuleSourceMode() {
+		return Math.max(0, Math.min(2, moduleSourceMode));
+	}
+
+	public void renameMonitor(String name) {
+		String clean = (name == null || name.isBlank()) ? "Monitor-01" : name.trim();
+		if (clean.length() > 32) {
+			clean = clean.substring(0, 32);
+		}
+		this.monitorName = clean;
+		syncToClients();
+	}
+
+	public void setModuleSourceMode(int mode) {
+		this.moduleSourceMode = Math.max(0, Math.min(2, mode));
+		syncToClients();
 	}
 
 	public Optional<BlockPos> getLinkedCameraPos() {
@@ -149,13 +179,14 @@ public class MonitorBlockEntity extends BlockEntity {
 	public WirelessNetworkGraph.EffectiveConnection inspectInternetCoverage(Level lvl) {
 		if (lvl == null) return WirelessNetworkGraph.EffectiveConnection.DISCONNECTED;
 		String monDim = lvl.dimension().identifier().toString();
+		Optional<UUID> srvId = getModuleSourceMode() == 2 ? Optional.empty() : linkedServerId;
 		if (lvl.isClientSide()) {
 			return MediaCraftClientHooks.get().inspectClientMonitorCoverage(
-					getControllerPos(), monDim, getLocalInternetTier(), linkedServerId, getDeviceId()
+					getControllerPos(), monDim, getLocalInternetTier(), srvId, getDeviceId()
 			);
 		}
 		return MediaNetworkState.getServerState().inspectDeviceInternet(
-				getControllerPos(), monDim, getLocalInternetTier(), linkedServerId, getDeviceId()
+				getControllerPos(), monDim, getLocalInternetTier(), srvId, getDeviceId()
 		);
 	}
 
@@ -167,13 +198,14 @@ public class MonitorBlockEntity extends BlockEntity {
 		}
 		String monDim = lvl.dimension().identifier().toString();
 		String tDim = targetDim != null ? targetDim.toString() : monDim;
+		Optional<UUID> srvId = getModuleSourceMode() == 2 ? Optional.empty() : linkedServerId;
 		if (lvl.isClientSide()) {
 			return MediaCraftClientHooks.get().resolveClientMonitorConnection(
-					getControllerPos(), monDim, getLocalInternetTier(), linkedServerId, getDeviceId(), targetPos, tDim
+					getControllerPos(), monDim, getLocalInternetTier(), srvId, getDeviceId(), targetPos, tDim
 			);
 		}
 		return MediaNetworkState.getServerState().canMonitorReachTarget(
-				getControllerPos(), monDim, getLocalInternetTier(), linkedServerId, getDeviceId(), targetPos, tDim
+				getControllerPos(), monDim, getLocalInternetTier(), srvId, getDeviceId(), targetPos, tDim
 		);
 	}
 
@@ -320,6 +352,9 @@ public class MonitorBlockEntity extends BlockEntity {
 		this.linkedVideoCameraId = source.linkedVideoCameraId;
 		this.linkedVideoCameraLabel = source.linkedVideoCameraLabel;
 		this.linkedServerId = source.linkedServerId;
+		this.monitorName = source.getMonitorName();
+		this.manufacturerId = source.getManufacturerId();
+		this.moduleSourceMode = source.getModuleSourceMode();
 		this.insertedFlashDrive = source.insertedFlashDrive.isEmpty()
 				? ItemStack.EMPTY
 				: source.insertedFlashDrive.copy();
@@ -352,7 +387,8 @@ public class MonitorBlockEntity extends BlockEntity {
 				MediaNetworkState.getServerState().registerOrUpdateMonitor(
 						worldPosition, monDim, getLocalInternetTier().orElse(null),
 						linkedServerId.orElse(null), getDeviceId(),
-						linkedCameraPos.orElse(null), camDim, linkedVideoCameraId.orElse(null)
+						linkedCameraPos.orElse(null), camDim, linkedVideoCameraId.orElse(null),
+						getMonitorName(), getManufacturerId()
 				);
 			} else {
 				MediaNetworkState.getServerState().removeMonitor(worldPosition, monDim);
@@ -376,6 +412,9 @@ public class MonitorBlockEntity extends BlockEntity {
 		output.putInt("ScreenH", screenHeight);
 		output.putBoolean("IsController", isController);
 		output.store("DeviceId", UUIDUtil.CODEC, getDeviceId());
+		output.putString("MonitorName", getMonitorName());
+		output.putString("ManufacturerId", getManufacturerId());
+		output.putInt("ModuleSourceMode", getModuleSourceMode());
 		linkedCameraPos.ifPresent(p -> output.store("LinkedCam", BlockPos.CODEC, p));
 		linkedCameraDim.ifPresent(d -> output.store("LinkedCamDim", Identifier.CODEC, d));
 		linkedVideoCameraId.ifPresent(id -> output.store("LinkedVideoCam", UUIDUtil.CODEC, id));
@@ -402,6 +441,9 @@ public class MonitorBlockEntity extends BlockEntity {
 		this.screenHeight = Math.max(1, input.getIntOr("ScreenH", 1));
 		this.isController = input.getBooleanOr("IsController", true);
 		this.deviceId = input.read("DeviceId", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
+		this.monitorName = input.getStringOr("MonitorName", "Monitor-01");
+		this.manufacturerId = ManufacturerIdHelper.ensureValid(input.getStringOr("ManufacturerId", ""));
+		this.moduleSourceMode = Math.max(0, Math.min(2, input.getIntOr("ModuleSourceMode", 0)));
 		this.linkedCameraPos = input.read("LinkedCam", BlockPos.CODEC);
 		this.linkedCameraDim = input.read("LinkedCamDim", Identifier.CODEC);
 		this.linkedVideoCameraId = input.read("LinkedVideoCam", UUIDUtil.CODEC);

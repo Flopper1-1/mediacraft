@@ -1,35 +1,38 @@
 package com.flopper.mediacraft.client.screen;
 
+import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.PhotoCameraData;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PhotoCameraItem;
-import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import com.flopper.mediacraft.network.ModNetworking.PhotoCameraActionC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
 /**
  * Photo Camera configuration screen:
- * - Insert/upgrade Video Upgrade Module (starts with NONE inside).
- * - Optional downscale optimization cap (Native, 144p..1440p).
+ * - Pick Video Upgrade Module (starts with NONE) or Server Source via Module Picker
+ * - Connect via Server Picker with live status & 12-char manufacturer ID display
  */
-public class PhotoCameraScreen extends Screen {
+public class PhotoCameraScreen extends Screen implements LiveRefreshableScreen {
 	private static final int[] HEIGHT_PRESETS = {0, 144, 240, 360, 480, 720, 1080, 1440};
 
 	private final InteractionHand hand;
 	private int optMaxHeight = 0;
 	private String statusMessage = "";
+	private boolean statusError = false;
+	private long lastSnapshotVersion = -1L;
 
 	public PhotoCameraScreen(InteractionHand hand) {
 		super(Component.literal("Photo Camera"));
@@ -43,6 +46,8 @@ public class PhotoCameraScreen extends Screen {
 
 	@Override
 	protected void init() {
+		clearWidgets();
+		this.lastSnapshotVersion = ClientNetworkDirectory.getSnapshotVersion();
 		PhotoCameraData data = PhotoCameraItem.getData(getCamera());
 		this.optMaxHeight = data.optMaxHeight();
 
@@ -50,8 +55,8 @@ public class PhotoCameraScreen extends Screen {
 		int top = Math.max(20, this.height / 2 - 80);
 
 		this.addRenderableWidget(Button.builder(
-				Component.literal("Insert / Upgrade Video Module"),
-				b -> swapVideoModule()
+				Component.literal("Pick Video Module"),
+				b -> openVideoModulePicker()
 		).bounds(cx - 120, top + 40, 240, 20).build());
 
 		this.addRenderableWidget(Button.builder(
@@ -63,68 +68,84 @@ public class PhotoCameraScreen extends Screen {
 							hand.ordinal(), PhotoCameraActionC2SPayload.ACTION_SET_OPT, -1, optMaxHeight
 					));
 					statusMessage = "Updated optimization resolution cap.";
+					statusError = false;
 				}
-		).bounds(cx - 120, top + 68, 240, 20).build());
+		).bounds(cx - 120, top + 64, 240, 20).build());
 
 		DeviceLinkData link = DeviceSlotHelper.readLinkData(getCamera());
+		BlockPos origin = (minecraft != null && minecraft.player != null) ? minecraft.player.blockPosition() : BlockPos.ZERO;
 		this.addRenderableWidget(Button.builder(
-				Component.literal(ServerLinkUiHelper.describeServer(link.linkedServerId(), link.deviceId())),
-				b -> {
-					if (minecraft != null && minecraft.player != null) {
-						statusMessage = ServerLinkUiHelper.cycleOrToggleHandheld(
-								hand.ordinal(), link.linkedServerId(),
-								minecraft.player.blockPosition(), ServerLinkUiHelper.currentDimId()
-						);
-						init();
-					}
-				}
-		).bounds(cx - 120, top + 92, 240, 18).build());
+				Component.literal(ServerLinkUiHelper.describeServer(link.linkedServerId(), link.deviceId(), origin, ServerLinkUiHelper.currentDimId()) + " [Pick]"),
+				b -> openServerPicker()
+		).bounds(cx - 120, top + 88, 240, 20).build());
 
 		this.addRenderableWidget(Button.builder(
 				Component.literal("Snap Photo"),
 				b -> {
 					Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(getCamera());
 					if (vt.isEmpty()) {
-						statusMessage = "Insert a Video Module or link a Server!";
+						statusMessage = "Insert a Video Module or connect a Server with Video Module!";
+						statusError = true;
 						return;
 					}
 					MediaCraftClientHooks.get().triggerPhotoCapture(hand, vt.get(), optMaxHeight);
 					onClose();
 				}
-		).bounds(cx - 120, top + 116, 116, 20).build());
+		).bounds(cx - 120, top + 114, 116, 20).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-				.bounds(cx + 4, top + 116, 116, 20).build());
+				.bounds(cx + 4, top + 114, 116, 20).build());
 	}
 
-	private void swapVideoModule() {
-		if (minecraft == null || minecraft.player == null) return;
-		ItemStack cur = PhotoCameraItem.getVideoModuleStack(getCamera());
-		int curOrd = cur.getItem() instanceof VideoUpgradeModuleItem m ? m.getTier().ordinal() : -1;
-		Inventory inv = minecraft.player.getInventory();
-		int slot = -1;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).getItem() instanceof VideoUpgradeModuleItem m && m.getTier().ordinal() > curOrd) {
-				slot = i;
-				break;
-			}
-		}
-		if (slot < 0 && cur.isEmpty()) {
-			for (int i = 0; i < inv.getContainerSize(); i++) {
-				if (inv.getItem(i).getItem() instanceof VideoUpgradeModuleItem) {
-					slot = i;
-					break;
-				}
-			}
-		}
-		if (slot < 0 && cur.isEmpty()) {
-			statusMessage = "No Video Upgrade Module found in inventory!";
-			return;
-		}
-		ClientPlayNetworking.send(new PhotoCameraActionC2SPayload(
-				hand.ordinal(), PhotoCameraActionC2SPayload.ACTION_SWAP_VIDEO_MODULE, slot, optMaxHeight
+	private void openVideoModulePicker() {
+		if (minecraft == null) return;
+		minecraft.gui.setScreen(new ModulePickerScreen(
+				this,
+				"Photo Camera",
+				ModulePickerScreen.ModuleKind.VIDEO,
+				() -> PhotoCameraItem.getVideoModuleStack(getCamera()),
+				() -> PhotoCameraItem.getVideoTier(getCamera())
+						.map(vt -> "Effective Video: " + vt.getDisplayName() + " (" + vt.getWidth() + "x" + vt.getHeight() + ")")
+						.orElse("Effective Video: NONE"),
+				null,
+				() -> DeviceSlotHelper.readLinkData(getCamera()).moduleSourceMode(),
+				mode -> ClientPlayNetworking.send(new PhotoCameraActionC2SPayload(
+						hand.ordinal(), PhotoCameraActionC2SPayload.ACTION_SET_MODULE_SOURCE, mode, optMaxHeight
+				)),
+				slot -> ClientPlayNetworking.send(new PhotoCameraActionC2SPayload(
+						hand.ordinal(), PhotoCameraActionC2SPayload.ACTION_SWAP_VIDEO_MODULE, slot, optMaxHeight
+				))
 		));
-		statusMessage = slot >= 0 ? "Updated Video Module!" : "Ejected Video Module.";
+	}
+
+	private void openServerPicker() {
+		if (minecraft == null) return;
+		minecraft.gui.setScreen(new ServerPickerScreen(
+				this,
+				"Photo Camera",
+				hand.ordinal(),
+				Optional.empty(),
+				() -> DeviceSlotHelper.readLinkData(getCamera()).linkedServerId(),
+				() -> DeviceSlotHelper.readLinkData(getCamera()).deviceId(),
+				() -> (minecraft != null && minecraft.player != null) ? minecraft.player.blockPosition() : BlockPos.ZERO
+		));
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (ClientNetworkDirectory.getSnapshotVersion() != lastSnapshotVersion) {
+			init();
+		}
+	}
+
+	@Override
+	public void onLiveNetworkUpdate(@Nullable Boolean actionOk, @Nullable String feedbackMessage) {
+		if (feedbackMessage != null && !feedbackMessage.isBlank()) {
+			this.statusMessage = feedbackMessage;
+			this.statusError = Boolean.FALSE.equals(actionOk);
+		}
+		init();
 	}
 
 	private static int nextPreset(int cur) {
@@ -143,19 +164,25 @@ public class PhotoCameraScreen extends Screen {
 		gui.fill(cx - 140, top - 10, cx + 140, top + 162, 0xEE14161D);
 		super.extractRenderState(gui, mouseX, mouseY, partialTick);
 
-		gui.centeredText(this.font, "Photo Camera Modules", cx, top - 2, 0xFFFFFFFF);
+		String mfr = DeviceSlotHelper.readLinkData(getCamera()).safeManufacturerId();
+		String header = "Photo Camera" + (!mfr.isEmpty() ? (" [MFR:" + mfr + "]") : "");
+		gui.centeredText(this.font, header, cx, top - 2, 0xFFFFFFFF);
 		ItemStack cam = getCamera();
 		Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(cam);
 		if (vt.isPresent()) {
 			String via = PhotoCameraItem.getLocalVideoTier(cam).isEmpty() ? " [Server]" : "";
 			gui.centeredText(this.font,
 					"Module: " + vt.get().getDisplayName() + " (" + vt.get().getWidth() + "x" + vt.get().getHeight() + ")" + via,
-					cx, top + 20, 0xFF66FF88);
+					cx, top + 16, 0xFF66FF88);
 		} else {
-			gui.centeredText(this.font, "Module: NONE (Insert Video Mod or Link Server)", cx, top + 20, 0xFFFF6666);
+			gui.centeredText(this.font, "Module: NONE (Pick Video Mod or Link Server)", cx, top + 16, 0xFFFF6666);
 		}
+		DeviceLinkData link = DeviceSlotHelper.readLinkData(cam);
+		BlockPos origin = (minecraft != null && minecraft.player != null) ? minecraft.player.blockPosition() : BlockPos.ZERO;
+		String srvLive = ServerLinkUiHelper.describeLiveStatus(link.linkedServerId(), link.deviceId(), origin, ServerLinkUiHelper.currentDimId());
+		gui.centeredText(this.font, srvLive, cx, top + 27, srvLive.startsWith("Connected") ? 0xFF66EEFF : 0xFFBBBBCC);
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 146, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 146, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

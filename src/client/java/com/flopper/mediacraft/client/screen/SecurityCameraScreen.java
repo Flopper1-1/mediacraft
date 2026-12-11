@@ -2,6 +2,7 @@ package com.flopper.mediacraft.client.screen;
 
 import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
 import com.flopper.mediacraft.client.live.LiveSecurityCameraRenderer;
+import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.item.FlashDriveItem;
 import com.flopper.mediacraft.network.ModNetworking.UpdateSecurityCameraC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -16,16 +17,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Configuration & live preview screen for a Security Camera:
- * - Name, Power, Manual Yaw & Pitch
+ * - Name, Mfr ID, Power, Manual Yaw & Pitch
  * - Auto-Pan toggle, Pan Speed, Pan Range, Optical Zoom (1.0x..4.0x)
- * - Install Flash Drive for 144p@10fps live video recording + optional 16kbps Copper mono audio
+ * - Live Server Picker connection & Flash Drive 144p recording
  */
-public class SecurityCameraScreen extends Screen {
+public class SecurityCameraScreen extends Screen implements LiveRefreshableScreen {
 	private final BlockPos camPos;
 	private EditBox nameBox;
+	private String savedName = null;
 	private float yawOffset = 0.0f;
 	private float pitch = -15.0f;
 	private boolean active = true;
@@ -36,6 +42,8 @@ public class SecurityCameraScreen extends Screen {
 	private boolean recordAudio16kbps = false;
 	private boolean recording = false;
 	private String statusMessage = "";
+	private boolean statusError = false;
+	private long lastSnapshotVersion = -1L;
 
 	public SecurityCameraScreen(BlockPos camPos) {
 		super(Component.literal("Security Camera"));
@@ -52,7 +60,11 @@ public class SecurityCameraScreen extends Screen {
 
 	@Override
 	protected void init() {
+		if (this.nameBox != null) {
+			this.savedName = this.nameBox.getValue();
+		}
 		clearWidgets();
+		this.lastSnapshotVersion = ClientNetworkDirectory.getSnapshotVersion();
 		SecurityCameraBlockEntity cam = getCamera();
 		if (cam != null) {
 			this.yawOffset = cam.getYawOffset();
@@ -71,7 +83,7 @@ public class SecurityCameraScreen extends Screen {
 
 		this.nameBox = new EditBox(this.font, cx - 180, top + 106, 170, 18, Component.literal("Camera Name"));
 		this.nameBox.setMaxLength(24);
-		this.nameBox.setValue(cam != null ? cam.getCameraName() : "CAM-01");
+		this.nameBox.setValue(savedName != null ? savedName : (cam != null ? cam.getCameraName() : "CAM-01"));
 		this.addRenderableWidget(this.nameBox);
 
 		this.addRenderableWidget(Button.builder(
@@ -210,21 +222,52 @@ public class SecurityCameraScreen extends Screen {
 
 		SecurityCameraBlockEntity curCam = getCamera();
 		String srvLabel = curCam != null
-				? ServerLinkUiHelper.describeServer(curCam.getLinkedServerId(), curCam.getDeviceId())
+				? ServerLinkUiHelper.describeServer(curCam.getLinkedServerId(), curCam.getDeviceId(), camPos, ServerLinkUiHelper.currentDimId())
 				: "Server: None";
-		this.addRenderableWidget(Button.builder(Component.literal(srvLabel), b -> {
-			SecurityCameraBlockEntity c = getCamera();
-			if (c != null) {
-				statusMessage = ServerLinkUiHelper.cycleOrToggleBlock(
-						camPos, c.getLinkedServerId(), ServerLinkUiHelper.currentDimId()
-				);
-			}
-		}).bounds(cx - 180, top + 196, 220, 18).build());
+		this.addRenderableWidget(Button.builder(Component.literal(srvLabel + " [Pick]"), b -> openServerPicker())
+				.bounds(cx - 180, top + 196, 220, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Save & Close"), b -> {
 			sendUpdate();
 			onClose();
 		}).bounds(cx + 46, top + 196, 134, 18).build());
+	}
+
+	private void openServerPicker() {
+		if (minecraft == null) return;
+		SecurityCameraBlockEntity cam = getCamera();
+		minecraft.gui.setScreen(new ServerPickerScreen(
+				this,
+				cam != null ? cam.getCameraName() : "Security Camera",
+				0,
+				Optional.of(camPos),
+				() -> {
+					SecurityCameraBlockEntity cur = getCamera();
+					return cur != null ? cur.getLinkedServerId() : Optional.empty();
+				},
+				() -> {
+					SecurityCameraBlockEntity cur = getCamera();
+					return cur != null ? cur.getDeviceId() : UUID.randomUUID();
+				},
+				() -> camPos
+		));
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (ClientNetworkDirectory.getSnapshotVersion() != lastSnapshotVersion) {
+			init();
+		}
+	}
+
+	@Override
+	public void onLiveNetworkUpdate(@Nullable Boolean actionOk, @Nullable String feedbackMessage) {
+		if (feedbackMessage != null && !feedbackMessage.isBlank()) {
+			this.statusMessage = feedbackMessage;
+			this.statusError = Boolean.FALSE.equals(actionOk);
+		}
+		init();
 	}
 
 	private void swapDrive() {
@@ -281,7 +324,8 @@ public class SecurityCameraScreen extends Screen {
 		SecurityCameraBlockEntity cam = getCamera();
 		ItemStack drive = cam != null ? cam.getInsertedFlashDrive() : ItemStack.EMPTY;
 		String driveInfo = drive.isEmpty() ? "No Drive" : "Drive Installed";
-		gui.centeredText(this.font, "Security Camera (" + driveInfo + ")", cx, top - 1, 0xFFFFFFFF);
+		String mfr = cam != null ? (" [MFR:" + cam.getManufacturerId() + "]") : "";
+		gui.centeredText(this.font, "Security Camera (" + driveInfo + ")" + mfr, cx, top - 1, 0xFFFFFFFF);
 
 		int vw = 160;
 		int vh = 90;
@@ -295,7 +339,7 @@ public class SecurityCameraScreen extends Screen {
 			gui.centeredText(this.font, "CAMERA OFF", cx, vy + vh / 2 - 4, 0xFFFF5555);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 218, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 218, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

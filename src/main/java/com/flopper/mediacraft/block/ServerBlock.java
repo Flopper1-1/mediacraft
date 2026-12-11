@@ -3,10 +3,12 @@ package com.flopper.mediacraft.block;
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.core.ModDataComponents;
 import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
+import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.item.PortableMusicPlayerItem;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
+import com.flopper.mediacraft.network.ModNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,6 +32,8 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
@@ -37,26 +41,31 @@ import java.util.Optional;
 
 /**
  * MediaCraft Server block:
+ * - Supports square/rectangle same-facing clusters sharing modules, power, and password with boosted device caps.
  * - Houses an Internet Network Module + same-tier Video & Audio Modules.
- * - Streams plugged module capabilities wirelessly to connected devices (with WAP & Diamond+ cross-dim support).
- * - Shift+Right-Click with a Video Camera, Photo Camera, or Music Player pairs it directly!
+ * - Shift+Right-Click with a Video Camera, Photo Camera, or Music Player pairs it directly (when open).
  */
 public class ServerBlock extends BaseEntityBlock {
 	public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
 
 	public ServerBlock(Properties properties) {
 		super(properties);
-		this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+		this.registerDefaultState(this.stateDefinition.any()
+				.setValue(FACING, Direction.NORTH)
+				.setValue(POWERED, true));
 	}
 
 	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-		builder.add(FACING);
+		builder.add(FACING, POWERED);
 	}
 
 	@Override
 	public BlockState getStateForPlacement(BlockPlaceContext ctx) {
-		return this.defaultBlockState().setValue(FACING, ctx.getHorizontalDirection().getOpposite());
+		return this.defaultBlockState()
+				.setValue(FACING, ctx.getHorizontalDirection().getOpposite())
+				.setValue(POWERED, true);
 	}
 
 	@Override
@@ -82,19 +91,54 @@ public class ServerBlock extends BaseEntityBlock {
 	@Override
 	protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
 		super.onPlace(state, level, pos, oldState, movedByPiston);
-		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
-			sbe.pushToServerRegistry();
+		if (!level.isClientSide() && oldState.getBlock() != state.getBlock()) {
+			ServerMultiblockHelper.recalculateAround(level, pos, state.getValue(FACING));
 		}
+	}
+
+	@Override
+	protected void affectNeighborsAfterRemoval(
+			BlockState oldState,
+			ServerLevel level,
+			BlockPos pos,
+			boolean movedByPiston
+	) {
+		super.affectNeighborsAfterRemoval(oldState, level, pos, movedByPiston);
+		ServerMultiblockHelper.recalculateAround(level, pos, oldState.getValue(FACING));
 	}
 
 	@Override
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
 		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
-			dropModule(level, pos, sbe.getNetworkModule());
-			dropModule(level, pos, sbe.getVideoModule());
-			dropModule(level, pos, sbe.getAudioModule());
-			sbe.setNetworkModule(ItemStack.EMPTY, null);
-			MediaNetworkState.getServerState().removeServer(sbe.getServerId());
+			Direction facing = state.getValue(FACING);
+			Direction right = ServerMultiblockHelper.screenRight(facing);
+			Direction left = right.getOpposite();
+			BlockPos ctrlPos = sbe.getControllerPos();
+			ServerBlockEntity survivor = null;
+			for (BlockPos nb : new BlockPos[]{
+					pos.relative(right), pos.relative(left),
+					pos.above(), pos.below(),
+					pos.relative(facing), pos.relative(facing.getOpposite())
+			}) {
+				BlockState ns = level.getBlockState(nb);
+				if (ns.getBlock() instanceof ServerBlock && ns.getValue(FACING) == facing
+						&& level.getBlockEntity(nb) instanceof ServerBlockEntity cand
+						&& ctrlPos.equals(cand.getControllerPos())) {
+					survivor = cand;
+					break;
+				}
+			}
+
+			if (survivor != null && sbe.hasPersistentState()) {
+				survivor.transferStateFrom(sbe);
+				sbe.clearStateWithoutSync();
+			} else if (survivor == null) {
+				dropModule(level, pos, sbe.getNetworkModule());
+				dropModule(level, pos, sbe.getVideoModule());
+				dropModule(level, pos, sbe.getAudioModule());
+				sbe.clearStateWithoutSync();
+				MediaNetworkState.getServerState().removeServer(sbe.getServerId());
+			}
 		}
 		return super.playerWillDestroy(level, pos, state, player);
 	}
@@ -112,22 +156,35 @@ public class ServerBlock extends BaseEntityBlock {
 	) {
 		if (player.isShiftKeyDown() && isPairableHandheld(stack.getItem())) {
 			if (level instanceof ServerLevel sl && player instanceof ServerPlayer sp
-					&& level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
+					&& level.getBlockEntity(pos) instanceof ServerBlockEntity rawSbe) {
+				BlockPos ctrlPos = rawSbe.getControllerPos();
+				ServerBlockEntity sbe = (!ctrlPos.equals(pos)
+						&& sl.getBlockEntity(ctrlPos) instanceof ServerBlockEntity ctrl) ? ctrl : rawSbe;
 				sbe.pushToServerRegistry();
-				DeviceLinkData link = VideoCameraItem.ensureDeviceId(stack);
+
+				if (sbe.hasPassword()) {
+					sp.sendOverlayMessage(Component.literal(sbe.getServerName()
+							+ " is password-protected! Use the Server Picker in your device GUI.").withStyle(ChatFormatting.YELLOW));
+					return InteractionResult.SUCCESS;
+				}
+
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(stack);
 				String devType = switch (stack.getItem()) {
 					case VideoCameraItem ignored -> "Video Camera";
 					case PhotoCameraItem ignored -> "Photo Camera";
 					case PortableMusicPlayerItem ignored -> "Music Player";
 					default -> "Device";
 				};
-				String label = stack.getHoverName().getString() + " (" + sp.getName().getString() + ")";
+				String mfrTag = !link.safeManufacturerId().isEmpty() ? " [" + link.safeManufacturerId() + "]" : "";
+				String label = stack.getHoverName().getString() + mfrTag + " (" + sp.getName().getString() + ")";
 				var res = MediaNetworkState.getServerState().connectDevice(
 						sbe.getServerId(), link.deviceId(), label, devType, sp.getName().getString(),
-						sp.blockPosition(), sl.dimension().identifier().toString()
+						sp.blockPosition(), sl.dimension().identifier().toString(), ""
 				);
 				if (res.ok()) {
 					stack.set(ModDataComponents.DEVICE_LINK_DATA, link.withServer(Optional.of(sbe.getServerId())));
+					sp.inventoryMenu.broadcastChanges();
+					ModNetworking.sendNetworkDirectoryToPlayer(sp);
 					sp.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN));
 				} else {
 					sp.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
@@ -148,10 +205,15 @@ public class ServerBlock extends BaseEntityBlock {
 	protected InteractionResult useWithoutItem(
 			BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult
 	) {
+		BlockPos ctrl = pos;
+		if (level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
+			ctrl = sbe.getControllerPos();
+			if (!level.isClientSide() && level.getBlockEntity(ctrl) instanceof ServerBlockEntity ctrlBe) {
+				ctrlBe.pushToServerRegistry();
+			}
+		}
 		if (level.isClientSide()) {
-			MediaCraftClientHooks.get().openServerScreen(pos);
-		} else if (level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
-			sbe.pushToServerRegistry();
+			MediaCraftClientHooks.get().openServerScreen(ctrl);
 		}
 		return InteractionResult.SUCCESS;
 	}

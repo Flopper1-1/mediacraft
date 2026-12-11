@@ -89,6 +89,17 @@ public class WirelessAccessPointBlock extends BaseEntityBlock {
 	}
 
 	@Override
+	protected void affectNeighborsAfterRemoval(
+			BlockState oldState,
+			ServerLevel level,
+			BlockPos pos,
+			boolean movedByPiston
+	) {
+		super.affectNeighborsAfterRemoval(oldState, level, pos, movedByPiston);
+		MediaNetworkState.getServerState().removeWap(pos, level.dimension().identifier().toString());
+	}
+
+	@Override
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
 		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof WirelessAccessPointBlockEntity wbe) {
 			ItemStack mod = wbe.getInsertedInternetModule();

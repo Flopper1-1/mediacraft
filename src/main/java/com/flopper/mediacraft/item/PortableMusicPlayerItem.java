@@ -59,7 +59,16 @@ public class PortableMusicPlayerItem extends Item {
 
 	public static Optional<AudioQualityTier> getWriterTier(ItemStack playerStack) {
 		Optional<AudioQualityTier> local = getLocalWriterTier(playerStack);
-		return local.isPresent() ? local : MediaCraftClientHooks.get().resolveClientServerAudioTier(playerStack);
+		int mode = DeviceSlotHelper.readLinkData(playerStack).moduleSourceMode();
+		if (mode == ModDataComponents.DeviceLinkData.SOURCE_LOCAL_ONLY) return local;
+		Optional<AudioQualityTier> srv = MediaCraftClientHooks.get().resolveClientServerAudioTier(playerStack);
+		if (mode == ModDataComponents.DeviceLinkData.SOURCE_PREFER_SERVER) {
+			return srv.isPresent() ? srv : local;
+		}
+		if (local.isPresent() && srv.isPresent()) {
+			return local.get().ordinal() >= srv.get().ordinal() ? local : srv;
+		}
+		return local.isPresent() ? local : srv;
 	}
 
 	public static void syncDataFromSlots(ItemStack playerStack) {

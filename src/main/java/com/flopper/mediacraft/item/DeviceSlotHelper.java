@@ -44,6 +44,9 @@ public final class DeviceSlotHelper {
 		if (d == null) {
 			d = DeviceLinkData.createNew();
 			device.set(ModDataComponents.DEVICE_LINK_DATA, d);
+		} else if (!com.flopper.mediacraft.core.ManufacturerIdHelper.isValid(d.manufacturerId())) {
+			d = d.ensureManufacturerId();
+			device.set(ModDataComponents.DEVICE_LINK_DATA, d);
 		}
 		return d;
 	}

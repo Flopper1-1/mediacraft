@@ -2,6 +2,7 @@ package com.flopper.mediacraft.client.live;
 
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
+import com.flopper.mediacraft.client.capture.ShaderFramebufferCapture;
 import com.flopper.mediacraft.client.compat.IrisCompat;
 import com.flopper.mediacraft.media.McavContainer;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -136,7 +137,8 @@ public final class LiveSecurityCameraRenderer {
 	 * camera and main render target before returning to extract/render.
 	 */
 	public static void maybeRenderNextCamera(GameRenderer gr, DeltaTracker dt, boolean renderLevel) {
-		if (!renderLevel || capturing || REAL_CAPTURE_IN_FLIGHT.get() || IrisCompat.isRenderingShadowPass()) {
+		if (!renderLevel || capturing || ShaderFramebufferCapture.getInstance().isFirstPersonCapturing()
+				|| REAL_CAPTURE_IN_FLIGHT.get() || IrisCompat.isRenderingShadowPass()) {
 			return;
 		}
 		Minecraft mc = Minecraft.getInstance();

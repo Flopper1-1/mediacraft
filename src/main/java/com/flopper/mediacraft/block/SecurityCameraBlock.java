@@ -105,8 +105,21 @@ public class SecurityCameraBlock extends BaseEntityBlock {
 	}
 
 	@Override
+	protected void affectNeighborsAfterRemoval(
+			BlockState oldState,
+			net.minecraft.server.level.ServerLevel level,
+			BlockPos pos,
+			boolean movedByPiston
+	) {
+		super.affectNeighborsAfterRemoval(oldState, level, pos, movedByPiston);
+		com.flopper.mediacraft.network.MediaNetworkState.getServerState()
+				.removeCamera(pos, level.dimension().identifier().toString());
+	}
+
+	@Override
 	public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
-		if (!level.isClientSide() && level.getBlockEntity(pos) instanceof SecurityCameraBlockEntity cam) {
+		if (level instanceof net.minecraft.server.level.ServerLevel sl
+				&& level.getBlockEntity(pos) instanceof SecurityCameraBlockEntity cam) {
 			ItemStack drive = cam.getInsertedFlashDrive();
 			if (!drive.isEmpty()) {
 				level.addFreshEntity(new ItemEntity(
@@ -114,6 +127,10 @@ public class SecurityCameraBlock extends BaseEntityBlock {
 				));
 				cam.setInsertedFlashDrive(ItemStack.EMPTY);
 			}
+			com.flopper.mediacraft.network.MediaNetworkState.getServerState()
+					.removeCamera(pos, sl.dimension().identifier().toString());
+			cam.getLinkedServerId().ifPresent(srv ->
+					com.flopper.mediacraft.network.MediaNetworkState.getServerState().disconnectDevice(srv, cam.getDeviceId()));
 		}
 		return super.playerWillDestroy(level, pos, state, player);
 	}

@@ -70,6 +70,7 @@
   "advancement.mediacraft.server_admin.description": "Install a Network Module into a MediaCraft Server block to stream modules wirelessly",
   "advancement.mediacraft.mesh_network.title": "Range Extender",
   "advancement.mediacraft.mesh_network.description": "Configure a Wireless Access Point to extend reachable device & monitor internet ranges",
-  "advancement.mediacraft.cross_dim_stream.title": "Interdimensional Feed",
-  "advancement.mediacraft.cross_dim_stream.description": "Stream a live camera feed to a Monitor across dimensions using Diamond or Netherite Internet"
+  "advancement.mediacraft.cross_dim_stream.title": "Interdimensional Cable",
+  "advancement.mediacraft.cross_dim_stream.description": "Stream a live camera feed to a Monitor across dimensions using Diamond or Netherite Internet",
+  "subtitles.mediacraft.block.server.fan": "Server fan hums"
 }

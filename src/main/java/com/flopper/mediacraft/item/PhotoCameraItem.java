@@ -2,12 +2,16 @@ package com.flopper.mediacraft.item;
 
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.core.ModDataComponents;
+import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.core.ModDataComponents.PhotoCameraData;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -48,7 +52,21 @@ public class PhotoCameraItem extends Item {
 
 	public static Optional<VideoQualityTier> getVideoTier(ItemStack cameraStack) {
 		Optional<VideoQualityTier> local = getLocalVideoTier(cameraStack);
-		return local.isPresent() ? local : MediaCraftClientHooks.get().resolveClientServerVideoTier(cameraStack);
+		int mode = DeviceSlotHelper.readLinkData(cameraStack).moduleSourceMode();
+		if (mode == DeviceLinkData.SOURCE_LOCAL_ONLY) return local;
+		Optional<VideoQualityTier> srv = MediaCraftClientHooks.get().resolveClientServerVideoTier(cameraStack);
+		if (mode == DeviceLinkData.SOURCE_PREFER_SERVER) {
+			return srv.isPresent() ? srv : local;
+		}
+		if (local.isPresent() && srv.isPresent()) {
+			return local.get().ordinal() >= srv.get().ordinal() ? local : srv;
+		}
+		return local.isPresent() ? local : srv;
+	}
+
+	@Override
+	public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
+		DeviceSlotHelper.ensureDeviceId(stack);
 	}
 
 	public static void syncDataFromSlots(ItemStack cameraStack) {
@@ -93,6 +111,10 @@ public class PhotoCameraItem extends Item {
 			Consumer<Component> tooltip,
 			TooltipFlag flag
 	) {
+		String mfr = DeviceSlotHelper.readLinkData(stack).safeManufacturerId();
+		if (!mfr.isEmpty()) {
+			tooltip.accept(Component.literal("Mfr ID: " + mfr).withStyle(ChatFormatting.DARK_AQUA));
+		}
 		Optional<VideoQualityTier> tier = getVideoTier(stack);
 		if (tier.isPresent()) {
 			var vt = tier.get();

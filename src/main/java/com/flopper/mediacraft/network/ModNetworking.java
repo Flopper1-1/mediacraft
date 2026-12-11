@@ -286,6 +286,7 @@ public final class ModNetworking {
 		public static final byte ACTION_PLAYLIST_PREV = 13;
 		public static final byte ACTION_SET_PLAYLIST_MODE = 14;
 		public static final byte ACTION_PLAYLIST_CLEAR = 15;
+		public static final byte ACTION_SET_MODULE_SOURCE = 16;
 
 		public static final Type<MusicPlayerActionC2SPayload> ID = new Type<>(MediaCraftMod.id("music_player_action"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, MusicPlayerActionC2SPayload> CODEC = StreamCodec.composite(
@@ -333,6 +334,7 @@ public final class ModNetworking {
 		public static final byte ACTION_LINK_NEARBY_MONITOR = 11;
 		public static final byte ACTION_UNLINK_MONITOR = 12;
 		public static final byte ACTION_TOGGLE_LIVE_STREAM = 13;
+		public static final byte ACTION_SET_MODULE_SOURCE = 14;
 
 		public static final Type<VideoCameraActionC2SPayload> ID = new Type<>(MediaCraftMod.id("video_camera_action"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, VideoCameraActionC2SPayload> CODEC = StreamCodec.composite(
@@ -366,6 +368,7 @@ public final class ModNetworking {
 	) implements CustomPacketPayload {
 		public static final byte ACTION_SWAP_VIDEO_MODULE = 0;
 		public static final byte ACTION_SET_OPT = 1;
+		public static final byte ACTION_SET_MODULE_SOURCE = 2;
 
 		public static final Type<PhotoCameraActionC2SPayload> ID = new Type<>(MediaCraftMod.id("photo_camera_action"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, PhotoCameraActionC2SPayload> CODEC = StreamCodec.composite(
@@ -518,7 +521,8 @@ public final class ModNetworking {
 			Optional<Identifier> cameraDim,
 			int invSlot,
 			boolean playing,
-			boolean looping
+			boolean looping,
+			String textValue
 	) implements CustomPacketPayload {
 		public static final byte ACTION_LINK_CAMERA = 0;
 		public static final byte ACTION_UNLINK_CAMERA = 1;
@@ -528,6 +532,15 @@ public final class ModNetworking {
 		public static final byte ACTION_TOGGLE_ALTERNATE = 5;
 		public static final byte ACTION_SWAP_INTERNET_MODULE = 6;
 		public static final byte ACTION_UNLINK_VIDEO_CAM = 7;
+		public static final byte ACTION_RENAME = 8;
+		public static final byte ACTION_SET_MODULE_SOURCE = 9;
+
+		public UpdateMonitorC2SPayload(
+				BlockPos controllerPos, byte action, Optional<BlockPos> cameraPos, Optional<Identifier> cameraDim,
+				int invSlot, boolean playing, boolean looping
+		) {
+			this(controllerPos, action, cameraPos, cameraDim, invSlot, playing, looping, "");
+		}
 
 		public static final Type<UpdateMonitorC2SPayload> ID = new Type<>(MediaCraftMod.id("update_monitor"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateMonitorC2SPayload> CODEC = StreamCodec.composite(
@@ -538,6 +551,7 @@ public final class ModNetworking {
 				ByteBufCodecs.VAR_INT, UpdateMonitorC2SPayload::invSlot,
 				ByteBufCodecs.BOOL, UpdateMonitorC2SPayload::playing,
 				ByteBufCodecs.BOOL, UpdateMonitorC2SPayload::looping,
+				ByteBufCodecs.STRING_UTF8, UpdateMonitorC2SPayload::textValue,
 				UpdateMonitorC2SPayload::new
 		);
 
@@ -561,6 +575,8 @@ public final class ModNetworking {
 		public static final byte ACTION_DISCONNECT_DEVICE = 4;
 		public static final byte ACTION_BAN_DEVICE = 5;
 		public static final byte ACTION_UNBAN_DEVICE = 6;
+		public static final byte ACTION_TOGGLE_POWER = 7;
+		public static final byte ACTION_SET_PASSWORD = 8;
 
 		public static final Type<UpdateServerC2SPayload> ID = new Type<>(MediaCraftMod.id("update_server"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateServerC2SPayload> CODEC = StreamCodec.composite(
@@ -596,15 +612,35 @@ public final class ModNetworking {
 			int handOrdinal,
 			Optional<BlockPos> blockDevicePos,
 			Optional<UUID> serverId,
-			boolean connect
+			boolean connect,
+			String password
 	) implements CustomPacketPayload {
+		public LinkDeviceServerC2SPayload(int handOrdinal, Optional<BlockPos> blockDevicePos, Optional<UUID> serverId, boolean connect) {
+			this(handOrdinal, blockDevicePos, serverId, connect, "");
+		}
+
 		public static final Type<LinkDeviceServerC2SPayload> ID = new Type<>(MediaCraftMod.id("link_device_server"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, LinkDeviceServerC2SPayload> CODEC = StreamCodec.composite(
 				ByteBufCodecs.VAR_INT, LinkDeviceServerC2SPayload::handOrdinal,
 				ByteBufCodecs.optional(BlockPos.STREAM_CODEC), LinkDeviceServerC2SPayload::blockDevicePos,
 				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), LinkDeviceServerC2SPayload::serverId,
 				ByteBufCodecs.BOOL, LinkDeviceServerC2SPayload::connect,
+				ByteBufCodecs.STRING_UTF8, LinkDeviceServerC2SPayload::password,
 				LinkDeviceServerC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record ServerActionFeedbackS2CPayload(boolean ok, String message) implements CustomPacketPayload {
+		public static final Type<ServerActionFeedbackS2CPayload> ID = new Type<>(MediaCraftMod.id("server_action_feedback"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, ServerActionFeedbackS2CPayload> CODEC = StreamCodec.composite(
+				ByteBufCodecs.BOOL, ServerActionFeedbackS2CPayload::ok,
+				ByteBufCodecs.STRING_UTF8, ServerActionFeedbackS2CPayload::message,
+				ServerActionFeedbackS2CPayload::new
 		);
 
 		@Override
@@ -702,6 +738,7 @@ public final class ModNetworking {
 		PayloadTypeRegistry.clientboundPlay().register(ToggleJukeboxRecordS2CPayload.ID, ToggleJukeboxRecordS2CPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(StreamLiveFrameS2CPayload.ID, StreamLiveFrameS2CPayload.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(NetworkDirectoryS2CPayload.ID, NetworkDirectoryS2CPayload.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(ServerActionFeedbackS2CPayload.ID, ServerActionFeedbackS2CPayload.CODEC);
 
 		registerServerReceivers();
 	}
@@ -807,7 +844,7 @@ public final class ModNetworking {
 		if (server == null || !NETWORK_SYNC_PENDING.compareAndSet(true, false)) {
 			return;
 		}
-		String snapshot = MediaNetworkState.getServerState().toSnapshotJson();
+		String snapshot = MediaNetworkState.getServerState().toClientSnapshotJson();
 		NetworkDirectoryS2CPayload pkt = new NetworkDirectoryS2CPayload(snapshot);
 		for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
 			ServerPlayNetworking.send(sp, pkt);
@@ -817,8 +854,14 @@ public final class ModNetworking {
 	public static void sendNetworkDirectoryToPlayer(ServerPlayer player) {
 		if (player != null) {
 			ServerPlayNetworking.send(player, new NetworkDirectoryS2CPayload(
-					MediaNetworkState.getServerState().toSnapshotJson()
+					MediaNetworkState.getServerState().toClientSnapshotJson()
 			));
+		}
+	}
+
+	public static void sendActionFeedback(ServerPlayer player, boolean ok, String message) {
+		if (player != null) {
+			ServerPlayNetworking.send(player, new ServerActionFeedbackS2CPayload(ok, message != null ? message : ""));
 		}
 	}
 
@@ -838,24 +881,38 @@ public final class ModNetworking {
 		} else if (device.getItem() instanceof PortableMusicPlayerItem) {
 			local = PortableMusicPlayerItem.getLocalWriterTier(device);
 		}
-		if (local.isPresent()) return local;
-		if (!(player.level() instanceof ServerLevel sl)) return Optional.empty();
 		DeviceLinkData link = DeviceSlotHelper.readLinkData(device);
-		if (link.linkedServerId().isEmpty()) return Optional.empty();
-		return MediaNetworkState.getServerState().resolveStreamedModules(
-				link.linkedServerId().get(), link.deviceId(), player.blockPosition(), sl.dimension().identifier().toString()
-		).audioTier();
+		int mode = link.moduleSourceMode();
+		if (mode == DeviceLinkData.SOURCE_LOCAL_ONLY) return local;
+		Optional<AudioQualityTier> srv = Optional.empty();
+		if (player.level() instanceof ServerLevel sl && link.linkedServerId().isPresent()) {
+			srv = MediaNetworkState.getServerState().resolveStreamedModules(
+					link.linkedServerId().get(), link.deviceId(), player.blockPosition(), sl.dimension().identifier().toString()
+			).audioTier();
+		}
+		if (mode == DeviceLinkData.SOURCE_PREFER_SERVER) return srv.isPresent() ? srv : local;
+		if (local.isPresent() && srv.isPresent()) {
+			return local.get().ordinal() >= srv.get().ordinal() ? local : srv;
+		}
+		return local.isPresent() ? local : srv;
 	}
 
 	private static Optional<InternetQualityTier> resolveEffectiveInternetTier(ServerPlayer player, ItemStack device) {
 		Optional<InternetQualityTier> local = VideoCameraItem.getLocalInternetTier(device);
-		if (local.isPresent()) return local;
-		if (!(player.level() instanceof ServerLevel sl)) return Optional.empty();
 		DeviceLinkData link = DeviceSlotHelper.readLinkData(device);
-		if (link.linkedServerId().isEmpty()) return Optional.empty();
-		return MediaNetworkState.getServerState().resolveStreamedModules(
-				link.linkedServerId().get(), link.deviceId(), player.blockPosition(), sl.dimension().identifier().toString()
-		).internetTier();
+		int mode = link.moduleSourceMode();
+		if (mode == DeviceLinkData.SOURCE_LOCAL_ONLY) return local;
+		Optional<InternetQualityTier> srv = Optional.empty();
+		if (player.level() instanceof ServerLevel sl && link.linkedServerId().isPresent()) {
+			srv = MediaNetworkState.getServerState().resolveStreamedModules(
+					link.linkedServerId().get(), link.deviceId(), player.blockPosition(), sl.dimension().identifier().toString()
+			).internetTier();
+		}
+		if (mode == DeviceLinkData.SOURCE_PREFER_SERVER) return srv.isPresent() ? srv : local;
+		if (local.isPresent() && srv.isPresent()) {
+			return local.get().ordinal() >= srv.get().ordinal() ? local : srv;
+		}
+		return local.isPresent() ? local : srv;
 	}
 
 	private static void handleUploadChunk(MinecraftServer server, MediaUploadChunkC2SPayload payload) {
@@ -1266,6 +1323,10 @@ public final class ModNetworking {
 					broadcastPortableAudio(player, device, false);
 				}
 			}
+			case MusicPlayerActionC2SPayload.ACTION_SET_MODULE_SOURCE -> {
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(device);
+				device.set(ModDataComponents.DEVICE_LINK_DATA, link.withModuleSourceMode(payload.invSlot()));
+			}
 		}
 		player.inventoryMenu.broadcastChanges();
 	}
@@ -1470,6 +1531,10 @@ public final class ModNetworking {
 					DeviceSlotHelper.setSlot(camera, VideoCameraItem.SLOT_COUNT, VideoCameraItem.SLOT_FLASH_DRIVE, drive);
 				}
 			}
+			case VideoCameraActionC2SPayload.ACTION_SET_MODULE_SOURCE -> {
+				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withModuleSourceMode(payload.invSlot()));
+			}
 		}
 		player.inventoryMenu.broadcastChanges();
 	}
@@ -1490,6 +1555,9 @@ public final class ModNetworking {
 			camera.set(ModDataComponents.PHOTO_CAMERA_DATA, new PhotoCameraData(
 					cur.videoModuleTier(), Math.max(0, payload.optMaxHeight())
 			));
+		} else if (payload.action() == PhotoCameraActionC2SPayload.ACTION_SET_MODULE_SOURCE) {
+			DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
+			camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withModuleSourceMode(payload.invSlot()));
 		}
 		player.inventoryMenu.broadcastChanges();
 	}
@@ -1656,6 +1724,8 @@ public final class ModNetworking {
 						mbe.setInsertedInternetModule(inserted);
 						player.inventoryMenu.broadcastChanges();
 						AdvancementHelper.grant(player, "wireless_network");
+						sendNetworkDirectoryToPlayer(player);
+						sendActionFeedback(player, true, "Monitor Internet Module updated!");
 						return;
 					}
 				}
@@ -1663,7 +1733,19 @@ public final class ModNetworking {
 					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
 					mbe.setInsertedInternetModule(ItemStack.EMPTY);
 					player.inventoryMenu.broadcastChanges();
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Ejected Monitor Internet Module.");
 				}
+			}
+			case UpdateMonitorC2SPayload.ACTION_RENAME -> {
+				mbe.renameMonitor(payload.textValue());
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Renamed Monitor: " + mbe.getMonitorName());
+			}
+			case UpdateMonitorC2SPayload.ACTION_SET_MODULE_SOURCE -> {
+				mbe.setModuleSourceMode(payload.invSlot());
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Updated Monitor module source.");
 			}
 		}
 	}
@@ -1788,15 +1870,30 @@ public final class ModNetworking {
 	private static void handleUpdateServer(ServerPlayer player, UpdateServerC2SPayload payload) {
 		if (!(player.level() instanceof ServerLevel sl)) return;
 		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
-		if (!(sl.getBlockEntity(payload.pos()) instanceof ServerBlockEntity sbe)) return;
+		if (!(sl.getBlockEntity(payload.pos()) instanceof ServerBlockEntity rawSbe)) return;
+		BlockPos ctrlPos = rawSbe.getControllerPos();
+		ServerBlockEntity sbe = (!ctrlPos.equals(payload.pos())
+				&& sl.getBlockEntity(ctrlPos) instanceof ServerBlockEntity ctrl) ? ctrl : rawSbe;
 		sbe.pushToServerRegistry();
 
 		Inventory inv = player.getInventory();
 		switch (payload.action()) {
 			case UpdateServerC2SPayload.ACTION_RENAME -> {
 				sbe.renameServer(payload.textValue());
-				player.sendOverlayMessage(Component.literal("Renamed Server: " + sbe.getServerName())
-						.withStyle(ChatFormatting.GREEN));
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Renamed Server: " + sbe.getServerName());
+			}
+			case UpdateServerC2SPayload.ACTION_TOGGLE_POWER -> {
+				sbe.setPowered(!sbe.isPowered());
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, sbe.getServerName() + " turned " + (sbe.isPowered() ? "ON" : "OFF"));
+			}
+			case UpdateServerC2SPayload.ACTION_SET_PASSWORD -> {
+				sbe.setPassword(payload.textValue());
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, sbe.hasPassword()
+						? "Server password updated."
+						: "Server password cleared (Open access).");
 			}
 			case UpdateServerC2SPayload.ACTION_SWAP_NET_MODULE -> {
 				ItemStack cur = sbe.getNetworkModule();
@@ -1811,8 +1908,11 @@ public final class ModNetworking {
 						});
 						AdvancementHelper.grant(player, "server_admin");
 						player.inventoryMenu.broadcastChanges();
-						player.sendOverlayMessage(Component.literal("Server Network Module: " + mod.getTier().getDisplayName()
-								+ " (Max " + mod.getTier().getMaxServerDevices() + " devices)").withStyle(ChatFormatting.AQUA));
+						sendNetworkDirectoryToPlayer(player);
+						String msg = "Server Network Module: " + mod.getTier().getDisplayName()
+								+ " (Max " + sbe.getEffectiveMaxDevices() + " devices)";
+						sendActionFeedback(player, true, msg);
+						player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA));
 						return;
 					}
 				}
@@ -1822,12 +1922,16 @@ public final class ModNetworking {
 						if (!inv.add(displaced)) dropItemAtPlayer(player, displaced);
 					});
 					player.inventoryMenu.broadcastChanges();
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Ejected Server Network Module.");
 				}
 			}
 			case UpdateServerC2SPayload.ACTION_SWAP_VIDEO_MODULE -> {
 				var netTier = sbe.getNetworkTier();
 				if (netTier.isEmpty()) {
-					player.sendOverlayMessage(Component.literal("Insert a Server Network Module first!").withStyle(ChatFormatting.RED));
+					String err = "Insert a Server Network Module first!";
+					sendActionFeedback(player, false, err);
+					player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
 					return;
 				}
 				ItemStack cur = sbe.getVideoModule();
@@ -1836,14 +1940,17 @@ public final class ModNetworking {
 					ItemStack cand = inv.getItem(slot);
 					if (cand.getItem() instanceof VideoUpgradeModuleItem vm) {
 						if (!netTier.get().matchesVideoTier(vm.getTier())) {
-							player.sendOverlayMessage(Component.literal("Video Module must match Server tier ("
-									+ netTier.get().getDisplayName() + ")!").withStyle(ChatFormatting.RED));
+							String err = "Video Module must match Server tier (" + netTier.get().getDisplayName() + ")!";
+							sendActionFeedback(player, false, err);
+							player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
 							return;
 						}
 						ItemStack inserted = cand.split(1);
 						if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
 						sbe.setVideoModule(inserted);
 						player.inventoryMenu.broadcastChanges();
+						sendNetworkDirectoryToPlayer(player);
+						sendActionFeedback(player, true, "Installed " + vm.getTier().getDisplayName() + " Video Module!");
 						return;
 					}
 				}
@@ -1851,12 +1958,16 @@ public final class ModNetworking {
 					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
 					sbe.setVideoModule(ItemStack.EMPTY);
 					player.inventoryMenu.broadcastChanges();
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Ejected Server Video Module.");
 				}
 			}
 			case UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE -> {
 				var netTier = sbe.getNetworkTier();
 				if (netTier.isEmpty()) {
-					player.sendOverlayMessage(Component.literal("Insert a Server Network Module first!").withStyle(ChatFormatting.RED));
+					String err = "Insert a Server Network Module first!";
+					sendActionFeedback(player, false, err);
+					player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
 					return;
 				}
 				ItemStack cur = sbe.getAudioModule();
@@ -1865,14 +1976,17 @@ public final class ModNetworking {
 					ItemStack cand = inv.getItem(slot);
 					if (cand.getItem() instanceof AudioUpgradeModuleItem am) {
 						if (!netTier.get().matchesAudioTier(am.getTier())) {
-							player.sendOverlayMessage(Component.literal("Audio Module must match Server tier ("
-									+ netTier.get().getDisplayName() + ")!").withStyle(ChatFormatting.RED));
+							String err = "Audio Module must match Server tier (" + netTier.get().getDisplayName() + ")!";
+							sendActionFeedback(player, false, err);
+							player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
 							return;
 						}
 						ItemStack inserted = cand.split(1);
 						if (!cur.isEmpty() && !inv.add(cur)) dropItemAtPlayer(player, cur);
 						sbe.setAudioModule(inserted);
 						player.inventoryMenu.broadcastChanges();
+						sendNetworkDirectoryToPlayer(player);
+						sendActionFeedback(player, true, "Installed " + am.getTier().getDisplayName() + " Audio Module!");
 						return;
 					}
 				}
@@ -1880,14 +1994,25 @@ public final class ModNetworking {
 					if (!inv.add(cur)) dropItemAtPlayer(player, cur);
 					sbe.setAudioModule(ItemStack.EMPTY);
 					player.inventoryMenu.broadcastChanges();
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Ejected Server Audio Module.");
 				}
 			}
-			case UpdateServerC2SPayload.ACTION_DISCONNECT_DEVICE ->
-					payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().disconnectDevice(sbe.getServerId(), id));
-			case UpdateServerC2SPayload.ACTION_BAN_DEVICE ->
-					payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().banDevice(sbe.getServerId(), id, payload.textValue()));
-			case UpdateServerC2SPayload.ACTION_UNBAN_DEVICE ->
-					payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().unbanDevice(sbe.getServerId(), id));
+			case UpdateServerC2SPayload.ACTION_DISCONNECT_DEVICE -> {
+				payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().disconnectDevice(sbe.getServerId(), id));
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Disconnected device.");
+			}
+			case UpdateServerC2SPayload.ACTION_BAN_DEVICE -> {
+				payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().banDevice(sbe.getServerId(), id, payload.textValue()));
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Banned device!");
+			}
+			case UpdateServerC2SPayload.ACTION_UNBAN_DEVICE -> {
+				payload.targetDeviceId().ifPresent(id -> MediaNetworkState.getServerState().unbanDevice(sbe.getServerId(), id));
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Unbanned device.");
+			}
 		}
 	}
 
@@ -1923,6 +2048,7 @@ public final class ModNetworking {
 		if (!(player.level() instanceof ServerLevel sl)) return;
 		String dimId = sl.dimension().identifier().toString();
 		MediaNetworkState net = MediaNetworkState.getServerState();
+		String pass = payload.password() != null ? payload.password() : "";
 
 		if (payload.blockDevicePos().isPresent()) {
 			BlockPos bPos = payload.blockDevicePos().get();
@@ -1936,36 +2062,47 @@ public final class ModNetworking {
 				if (!payload.connect() || payload.serverId().isEmpty()) {
 					mbe.getLinkedServerId().ifPresent(srv -> net.disconnectDevice(srv, monId));
 					mbe.setLinkedServerId(Optional.empty());
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Monitor disconnected from Server.");
 					player.sendOverlayMessage(Component.literal("Monitor disconnected from Server.").withStyle(ChatFormatting.YELLOW));
 					return;
 				}
 				UUID srvId = payload.serverId().get();
-				var res = net.connectDevice(srvId, monId,
-						"Monitor (" + mbe.getScreenWidth() + "x" + mbe.getScreenHeight() + ")",
-						"Monitor", player.getName().getString(), mbe.getControllerPos(), dimId);
+				String monLabel = mbe.getMonitorName() + " [" + mbe.getManufacturerId() + "]";
+				var res = net.connectDevice(srvId, monId, monLabel,
+						"Monitor", player.getName().getString(), mbe.getControllerPos(), dimId, pass);
 				if (res.ok()) {
 					mbe.getLinkedServerId().filter(old -> !old.equals(srvId))
 							.ifPresent(old -> net.disconnectDevice(old, monId));
 					mbe.setLinkedServerId(Optional.of(srvId));
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Monitor " + res.message());
 					player.sendOverlayMessage(Component.literal("Monitor " + res.message()).withStyle(ChatFormatting.GREEN));
 				} else {
+					sendActionFeedback(player, false, res.message());
 					player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
 				}
 			} else if (be instanceof SecurityCameraBlockEntity cam) {
 				if (!payload.connect() || payload.serverId().isEmpty()) {
 					cam.getLinkedServerId().ifPresent(srv -> net.disconnectDevice(srv, cam.getDeviceId()));
 					cam.setLinkedServerId(Optional.empty());
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Camera disconnected from Server.");
 					return;
 				}
 				UUID srvId = payload.serverId().get();
+				String camLabel = cam.getCameraName() + " [" + cam.getManufacturerId() + "]";
 				var res = net.connectDevice(srvId, cam.getDeviceId(),
-						cam.getCameraName(), "Security Camera", player.getName().getString(), bPos, dimId);
+						camLabel, "Security Camera", player.getName().getString(), bPos, dimId, pass);
 				if (res.ok()) {
 					cam.getLinkedServerId().filter(old -> !old.equals(srvId))
 							.ifPresent(old -> net.disconnectDevice(old, cam.getDeviceId()));
 					cam.setLinkedServerId(Optional.of(srvId));
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, true, "Camera " + res.message());
 					player.sendOverlayMessage(Component.literal("Camera " + res.message()).withStyle(ChatFormatting.GREEN));
 				} else {
+					sendActionFeedback(player, false, res.message());
 					player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
 				}
 			}
@@ -1980,6 +2117,8 @@ public final class ModNetworking {
 			link.linkedServerId().ifPresent(srv -> net.disconnectDevice(srv, link.deviceId()));
 			stack.set(ModDataComponents.DEVICE_LINK_DATA, link.withServer(Optional.empty()));
 			player.inventoryMenu.broadcastChanges();
+			sendNetworkDirectoryToPlayer(player);
+			sendActionFeedback(player, true, "Disconnected device from Server.");
 			player.sendOverlayMessage(Component.literal("Disconnected device from Server.").withStyle(ChatFormatting.YELLOW));
 			return;
 		}
@@ -1989,17 +2128,21 @@ public final class ModNetworking {
 			case PortableMusicPlayerItem ignored -> "Music Player";
 			default -> "Device";
 		};
+		String mfrTag = !link.safeManufacturerId().isEmpty() ? " [" + link.safeManufacturerId() + "]" : "";
 		UUID srvId = payload.serverId().get();
 		var res = net.connectDevice(srvId, link.deviceId(),
-				stack.getHoverName().getString() + " (" + player.getName().getString() + ")",
-				devType, player.getName().getString(), player.blockPosition(), dimId);
+				stack.getHoverName().getString() + mfrTag + " (" + player.getName().getString() + ")",
+				devType, player.getName().getString(), player.blockPosition(), dimId, pass);
 		if (res.ok()) {
 			link.linkedServerId().filter(old -> !old.equals(srvId))
 					.ifPresent(old -> net.disconnectDevice(old, link.deviceId()));
 			stack.set(ModDataComponents.DEVICE_LINK_DATA, link.withServer(Optional.of(srvId)));
 			player.inventoryMenu.broadcastChanges();
+			sendNetworkDirectoryToPlayer(player);
+			sendActionFeedback(player, true, res.message());
 			player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN));
 		} else {
+			sendActionFeedback(player, false, res.message());
 			player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
 		}
 	}

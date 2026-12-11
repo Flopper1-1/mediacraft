@@ -5,9 +5,6 @@ import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.AudioQualityTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
 import com.flopper.mediacraft.core.VideoQualityTier;
-import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
-import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
-import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
 import com.flopper.mediacraft.network.MediaNetworkState.ConnectedDevice;
 import com.flopper.mediacraft.network.MediaNetworkState.ServerEntry;
 import com.flopper.mediacraft.network.ModNetworking.UpdateServerC2SPayload;
@@ -18,8 +15,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,18 +24,22 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Management console for a placed MediaCraft Server block:
- * - Rename Server
- * - Insert/eject Network Module (sets device limit 3/6/9/16/50, range, and Diamond+ cross-dim streaming)
- * - Plug matching-tier Video & Audio Modules to stream their capabilities to connected devices
- * - Disconnect, Ban, or Unban connected devices
+ * Management console for a placed MediaCraft Server (or linked square/rectangle cluster):
+ * - Rename Server, Toggle Power (ON/OFF), Set/Clear Connection Password
+ * - Pick Network Module & matching-tier Video/Audio Modules via Module Picker
+ * - Live updates on connection counts, power, and connected/banned devices
  */
-public class ServerScreen extends Screen {
+public class ServerScreen extends Screen implements LiveRefreshableScreen {
 	private final BlockPos pos;
 	private EditBox nameBox;
+	private EditBox passwordBox;
+	private String savedName = null;
+	private String savedPassInput = "";
 	private boolean bannedTab = false;
 	private int page = 0;
 	private String statusMessage = "";
+	private boolean statusError = false;
+	private long lastSnapshotVersion = -1L;
 
 	public ServerScreen(BlockPos pos) {
 		super(Component.literal("MediaCraft Server"));
@@ -48,7 +48,14 @@ public class ServerScreen extends Screen {
 
 	private ServerBlockEntity getServerBe() {
 		if (minecraft == null || minecraft.level == null) return null;
-		return minecraft.level.getBlockEntity(pos) instanceof ServerBlockEntity sbe ? sbe : null;
+		if (minecraft.level.getBlockEntity(pos) instanceof ServerBlockEntity sbe) {
+			BlockPos ctrl = sbe.getControllerPos();
+			if (!ctrl.equals(pos) && minecraft.level.getBlockEntity(ctrl) instanceof ServerBlockEntity ctrlBe) {
+				return ctrlBe;
+			}
+			return sbe;
+		}
+		return null;
 	}
 
 	private ServerEntry getEntry(ServerBlockEntity sbe) {
@@ -57,45 +64,83 @@ public class ServerScreen extends Screen {
 
 	@Override
 	protected void init() {
+		if (this.nameBox != null) {
+			this.savedName = this.nameBox.getValue();
+		}
+		if (this.passwordBox != null) {
+			this.savedPassInput = this.passwordBox.getValue();
+		}
 		clearWidgets();
+		this.lastSnapshotVersion = ClientNetworkDirectory.getSnapshotVersion();
+
 		ServerBlockEntity sbe = getServerBe();
 		ServerEntry entry = getEntry(sbe);
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 
-		this.nameBox = new EditBox(this.font, cx - 190, top + 16, 176, 18, Component.literal("Server Name"));
+		this.nameBox = new EditBox(this.font, cx - 190, top + 14, 120, 18, Component.literal("Server Name"));
 		this.nameBox.setMaxLength(32);
-		this.nameBox.setValue(sbe != null ? sbe.getServerName() : "Server-01");
+		this.nameBox.setValue(savedName != null ? savedName : (sbe != null ? sbe.getServerName() : "Server-01"));
 		this.addRenderableWidget(this.nameBox);
 
 		this.addRenderableWidget(Button.builder(Component.literal("Rename"), b -> {
+			savedName = nameBox.getValue();
 			ClientPlayNetworking.send(new UpdateServerC2SPayload(
-					pos, UpdateServerC2SPayload.ACTION_RENAME, -1, nameBox.getValue(), Optional.empty()
+					pos, UpdateServerC2SPayload.ACTION_RENAME, -1, savedName, Optional.empty()
 			));
-			statusMessage = "Server renamed!";
-		}).bounds(cx - 10, top + 16, 56, 18).build());
+		}).bounds(cx - 66, top + 14, 52, 18).build());
+
+		boolean isOn = sbe == null || sbe.isPowered();
+		this.addRenderableWidget(Button.builder(
+				Component.literal(isOn ? "Power: ON" : "Power: OFF"),
+				b -> ClientPlayNetworking.send(new UpdateServerC2SPayload(
+						pos, UpdateServerC2SPayload.ACTION_TOGGLE_POWER, -1, "", Optional.empty()
+				))
+		).bounds(cx - 10, top + 14, 76, 18).build());
 
 		this.addRenderableWidget(Button.builder(
-				Component.literal(bannedTab ? "View: Banned List" : "View: Connected"),
+				Component.literal(bannedTab ? "Tab: Banned" : "Tab: Devices"),
 				b -> {
 					bannedTab = !bannedTab;
 					page = 0;
 					init();
 				}
-		).bounds(cx + 50, top + 16, 140, 18).build());
+		).bounds(cx + 70, top + 14, 120, 18).build());
 
-		// Module Slots Row
-		this.addRenderableWidget(Button.builder(Component.literal("Swap Net Module"), b -> swapNetworkModule())
-				.bounds(cx - 190, top + 40, 122, 18).build());
+		// Password row
+		this.passwordBox = new EditBox(this.font, cx - 190, top + 36, 174, 18, Component.literal("Password"));
+		this.passwordBox.setMaxLength(32);
+		this.passwordBox.setValue(savedPassInput);
+		this.passwordBox.setHint(Component.literal("New password (or Clear)..."));
+		this.addRenderableWidget(this.passwordBox);
 
-		this.addRenderableWidget(Button.builder(Component.literal("Swap Video Mod"), b -> swapVideoModule())
-				.bounds(cx - 64, top + 40, 124, 18).build());
+		this.addRenderableWidget(Button.builder(Component.literal("Set Password"), b -> {
+			savedPassInput = passwordBox.getValue();
+			ClientPlayNetworking.send(new UpdateServerC2SPayload(
+					pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, savedPassInput, Optional.empty()
+			));
+		}).bounds(cx - 12, top + 36, 98, 18).build());
 
-		this.addRenderableWidget(Button.builder(Component.literal("Swap Audio Mod"), b -> swapAudioModule())
-				.bounds(cx + 64, top + 40, 126, 18).build());
+		this.addRenderableWidget(Button.builder(Component.literal("Clear Pass"), b -> {
+			passwordBox.setValue("");
+			savedPassInput = "";
+			ClientPlayNetworking.send(new UpdateServerC2SPayload(
+					pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, "", Optional.empty()
+			));
+		}).bounds(cx + 90, top + 36, 100, 18).build());
+
+		// Module Pickers Row
+		this.addRenderableWidget(Button.builder(Component.literal("Pick Net Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.INTERNET))
+				.bounds(cx - 190, top + 58, 122, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Pick Video Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.VIDEO))
+				.bounds(cx - 64, top + 58, 122, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Pick Audio Mod"), b -> openModulePicker(ModulePickerScreen.ModuleKind.AUDIO))
+				.bounds(cx + 62, top + 58, 128, 18).build());
 
 		// Device / Ban List (4 rows per page)
-		int listTop = top + 96;
+		int listTop = top + 114;
 		int perPage = 4;
 		if (!bannedTab) {
 			List<ConnectedDevice> devs = ServerLinkUiHelper.sortedConnected(entry);
@@ -105,7 +150,7 @@ public class ServerScreen extends Screen {
 				int idx = page * perPage + row;
 				if (idx >= devs.size()) break;
 				ConnectedDevice dev = devs.get(idx);
-				int ry = listTop + row * 22;
+				int ry = listTop + row * 21;
 				String label = dev.label != null ? dev.label : dev.deviceId.toString().substring(0, 8);
 				if (label.length() > 26) label = label.substring(0, 23) + "...";
 				String rowText = "[" + (dev.deviceType != null ? dev.deviceType : "Dev") + "] " + label;
@@ -118,8 +163,6 @@ public class ServerScreen extends Screen {
 					ClientPlayNetworking.send(new UpdateServerC2SPayload(
 							pos, UpdateServerC2SPayload.ACTION_DISCONNECT_DEVICE, -1, "", Optional.of(devId)
 					));
-					statusMessage = "Disconnected device.";
-					init();
 				}).bounds(cx + 54, ry, 64, 18).build());
 
 				this.addRenderableWidget(Button.builder(Component.literal("Ban"), b -> {
@@ -127,11 +170,9 @@ public class ServerScreen extends Screen {
 							pos, UpdateServerC2SPayload.ACTION_BAN_DEVICE, -1,
 							dev.label != null ? dev.label : "Device", Optional.of(devId)
 					));
-					statusMessage = "Banned device!";
-					init();
 				}).bounds(cx + 122, ry, 68, 18).build());
 			}
-			initPager(cx, top, maxPage);
+			initFooter(cx, top, maxPage);
 		} else {
 			List<Map.Entry<String, String>> banned = entry != null && entry.bannedDevices != null
 					? new ArrayList<>(entry.bannedDevices.entrySet()) : List.of();
@@ -141,7 +182,7 @@ public class ServerScreen extends Screen {
 				int idx = page * perPage + row;
 				if (idx >= banned.size()) break;
 				var be = banned.get(idx);
-				int ry = listTop + row * 22;
+				int ry = listTop + row * 21;
 				UUID devId = UUID.fromString(be.getKey());
 				String label = "BANNED: " + be.getValue();
 				if (label.length() > 36) label = label.substring(0, 33) + "...";
@@ -152,120 +193,85 @@ public class ServerScreen extends Screen {
 					ClientPlayNetworking.send(new UpdateServerC2SPayload(
 							pos, UpdateServerC2SPayload.ACTION_UNBAN_DEVICE, -1, "", Optional.of(devId)
 					));
-					statusMessage = "Unbanned device.";
-					init();
 				}).bounds(cx + 104, ry, 86, 18).build());
 			}
-			initPager(cx, top, maxPage);
+			initFooter(cx, top, maxPage);
 		}
-
-		this.addRenderableWidget(Button.builder(Component.literal("Refresh"), b -> init())
-				.bounds(cx - 60, top + 214, 58, 18).build());
-		this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-				.bounds(cx + 2, top + 214, 58, 18).build());
 	}
 
-	private void initPager(int cx, int top, int maxPage) {
+	private void initFooter(int cx, int top, int maxPage) {
 		this.addRenderableWidget(Button.builder(Component.literal("< Prev"), b -> {
 			page = Math.max(0, page - 1);
 			init();
-		}).bounds(cx - 190, top + 190, 80, 18).build());
+		}).bounds(cx - 190, top + 202, 76, 18).build());
+
+		this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
+				.bounds(cx - 45, top + 202, 90, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.literal("Next >"), b -> {
 			page = Math.min(maxPage, page + 1);
 			init();
-		}).bounds(cx + 110, top + 190, 80, 18).build());
+		}).bounds(cx + 114, top + 202, 76, 18).build());
 	}
 
-	private void swapNetworkModule() {
-		if (minecraft == null || minecraft.player == null) return;
+	private void openModulePicker(ModulePickerScreen.ModuleKind kind) {
+		if (minecraft == null) return;
 		ServerBlockEntity sbe = getServerBe();
-		ItemStack cur = sbe != null ? sbe.getNetworkModule() : ItemStack.EMPTY;
-		int curOrd = cur.getItem() instanceof InternetUpgradeModuleItem m ? m.getTier().ordinal() : -1;
-		Inventory inv = minecraft.player.getInventory();
-		int slot = -1;
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).getItem() instanceof InternetUpgradeModuleItem m && m.getTier().ordinal() > curOrd) {
-				slot = i;
-				break;
-			}
-		}
-		if (slot < 0 && cur.isEmpty()) {
-			for (int i = 0; i < inv.getContainerSize(); i++) {
-				if (inv.getItem(i).getItem() instanceof InternetUpgradeModuleItem) {
-					slot = i;
-					break;
-				}
-			}
-		}
-		if (slot < 0 && cur.isEmpty()) {
-			statusMessage = "No Internet Upgrade Module in inventory!";
-			return;
-		}
-		ClientPlayNetworking.send(new UpdateServerC2SPayload(
-				pos, UpdateServerC2SPayload.ACTION_SWAP_NET_MODULE, slot, "", Optional.empty()
+		String title = sbe != null ? sbe.getServerName() : "Server";
+		byte action = switch (kind) {
+			case INTERNET -> UpdateServerC2SPayload.ACTION_SWAP_NET_MODULE;
+			case VIDEO -> UpdateServerC2SPayload.ACTION_SWAP_VIDEO_MODULE;
+			case AUDIO -> UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE;
+		};
+		minecraft.gui.setScreen(new ModulePickerScreen(
+				this,
+				title,
+				kind,
+				() -> {
+					ServerBlockEntity cur = getServerBe();
+					if (cur == null) return net.minecraft.world.item.ItemStack.EMPTY;
+					return switch (kind) {
+						case INTERNET -> cur.getNetworkModule();
+						case VIDEO -> cur.getVideoModule();
+						case AUDIO -> cur.getAudioModule();
+					};
+				},
+				() -> {
+					ServerBlockEntity cur = getServerBe();
+					if (cur == null) return "Server unavailable";
+					if (kind == ModulePickerScreen.ModuleKind.INTERNET) {
+						return cur.getNetworkTier().map(t -> "Net: " + t.getDisplayName() + " (Max " + cur.getEffectiveMaxDevices() + " devs)")
+								.orElse("Net: None (Insert any Internet Module)");
+					}
+					return cur.getNetworkTier()
+							.map(t -> "Must match Server tier: " + t.getDisplayName())
+							.orElse("Insert a Server Network Module first!");
+				},
+				kind == ModulePickerScreen.ModuleKind.INTERNET ? null : () -> {
+					ServerBlockEntity cur = getServerBe();
+					return cur != null ? cur.getNetworkTier().orElse(null) : null;
+				},
+				null,
+				null,
+				slot -> ClientPlayNetworking.send(new UpdateServerC2SPayload(pos, action, slot, "", Optional.empty()))
 		));
-		statusMessage = slot >= 0 ? "Updated Server Network Module!" : "Ejected Server Network Module.";
 	}
 
-	private void swapVideoModule() {
-		if (minecraft == null || minecraft.player == null) return;
-		ServerBlockEntity sbe = getServerBe();
-		var netTier = sbe != null ? sbe.getNetworkTier() : Optional.<InternetQualityTier>empty();
-		if (netTier.isEmpty()) {
-			statusMessage = "Insert a Server Network Module first!";
-			return;
+	@Override
+	public void tick() {
+		super.tick();
+		if (ClientNetworkDirectory.getSnapshotVersion() != lastSnapshotVersion) {
+			init();
 		}
-		ItemStack cur = sbe.getVideoModule();
-		if (!cur.isEmpty()) {
-			ClientPlayNetworking.send(new UpdateServerC2SPayload(
-					pos, UpdateServerC2SPayload.ACTION_SWAP_VIDEO_MODULE, -1, "", Optional.empty()
-			));
-			statusMessage = "Ejected Server Video Module.";
-			return;
-		}
-		Inventory inv = minecraft.player.getInventory();
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).getItem() instanceof VideoUpgradeModuleItem vm
-					&& netTier.get().matchesVideoTier(vm.getTier())) {
-				ClientPlayNetworking.send(new UpdateServerC2SPayload(
-						pos, UpdateServerC2SPayload.ACTION_SWAP_VIDEO_MODULE, i, "", Optional.empty()
-				));
-				statusMessage = "Installed " + vm.getTier().getDisplayName() + " Video Module into Server!";
-				return;
-			}
-		}
-		statusMessage = "Need a " + netTier.get().getDisplayName() + " Video Module (must match Server tier)!";
 	}
 
-	private void swapAudioModule() {
-		if (minecraft == null || minecraft.player == null) return;
-		ServerBlockEntity sbe = getServerBe();
-		var netTier = sbe != null ? sbe.getNetworkTier() : Optional.<InternetQualityTier>empty();
-		if (netTier.isEmpty()) {
-			statusMessage = "Insert a Server Network Module first!";
-			return;
+	@Override
+	public void onLiveNetworkUpdate(@Nullable Boolean actionOk, @Nullable String feedbackMessage) {
+		if (feedbackMessage != null && !feedbackMessage.isBlank()) {
+			this.statusMessage = feedbackMessage;
+			this.statusError = Boolean.FALSE.equals(actionOk);
 		}
-		ItemStack cur = sbe.getAudioModule();
-		if (!cur.isEmpty()) {
-			ClientPlayNetworking.send(new UpdateServerC2SPayload(
-					pos, UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE, -1, "", Optional.empty()
-			));
-			statusMessage = "Ejected Server Audio Module.";
-			return;
-		}
-		Inventory inv = minecraft.player.getInventory();
-		for (int i = 0; i < inv.getContainerSize(); i++) {
-			if (inv.getItem(i).getItem() instanceof AudioUpgradeModuleItem am
-					&& netTier.get().matchesAudioTier(am.getTier())) {
-				ClientPlayNetworking.send(new UpdateServerC2SPayload(
-						pos, UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE, i, "", Optional.empty()
-				));
-				statusMessage = "Installed " + am.getTier().getDisplayName() + " Audio Module into Server!";
-				return;
-			}
-		}
-		statusMessage = "Need a " + netTier.get().getDisplayName() + " Audio Module (must match Server tier)!";
+		init();
 	}
 
 	@Override
@@ -281,32 +287,45 @@ public class ServerScreen extends Screen {
 		Optional<VideoQualityTier> vt = sbe != null ? sbe.getVideoTier() : Optional.empty();
 		Optional<AudioQualityTier> at = sbe != null ? sbe.getAudioTier() : Optional.empty();
 
-		String header = "MediaCraft Server: " + (sbe != null ? sbe.getServerName() : "Server");
-		gui.centeredText(this.font, header, cx, top, 0xFFFFFFFF);
+		String clusterTag = sbe != null && sbe.getClusterServerCount() > 1
+				? " [" + sbe.getClusterSizeLabel() + " | " + sbe.getClusterServerCount() + "u]"
+				: "";
+		String header = "MediaCraft Server: " + (sbe != null ? sbe.getServerName() : "Server") + clusterTag;
+		gui.centeredText(this.font, header, cx, top + 1, 0xFFFFFFFF);
 
+		boolean powered = sbe == null || sbe.isPowered();
 		String netStr;
-		if (nt.isPresent()) {
+		if (!powered) {
+			netStr = "POWER OFF - Fan stopped, Server offline to all devices";
+		} else if (nt.isPresent()) {
 			var cov = entry != null ? ClientNetworkDirectory.inspectServerCoverage(entry) : null;
 			int range = cov != null && cov.effectiveRange() > 0 ? cov.effectiveRange() : nt.get().getMaxRangeBlocks();
 			boolean xDim = (cov != null && cov.effectiveTier() != null)
 					? cov.effectiveTier().supportsCrossDimension() : nt.get().supportsCrossDimension();
 			int count = ServerLinkUiHelper.countDevices(entry);
+			int maxDevs = entry != null ? entry.maxDevices() : sbe.getEffectiveMaxDevices();
+			String bonusStr = (sbe != null && sbe.getClusterServerCount() > 1)
+					? " (+" + nt.get().getExtraDevicesPerLinkedServer() + "/srv)"
+					: "";
 			netStr = "Net: " + nt.get().getDisplayName() + " (" + range + "m"
-					+ (xDim ? " + Cross-Dim" : "") + ") | Devices: " + count + "/" + nt.get().getMaxServerDevices();
+					+ (xDim ? " + X-Dim" : "") + ") | Devices: " + count + "/" + maxDevs + bonusStr;
 		} else {
-			netStr = "Net: NONE (Insert an Internet Module to activate Server)";
+			netStr = "Net: NONE (Pick an Internet Module to activate Server)";
 		}
-		gui.centeredText(this.font, netStr, cx, top + 64, nt.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
+		int netColor = !powered ? 0xFFFF8844 : (nt.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
+		gui.centeredText(this.font, netStr, cx, top + 80, netColor);
 
-		String modStr = "Streamed -> Video: " + vt.map(VideoQualityTier::getDisplayName).orElse("None")
-				+ " | Audio: " + at.map(AudioQualityTier::getDisplayName).orElse("None");
-		gui.centeredText(this.font, modStr, cx, top + 77, 0xFFAAFFAA);
+		boolean locked = sbe != null && sbe.hasPassword();
+		String modStr = "Video: " + vt.map(VideoQualityTier::getDisplayName).orElse("None")
+				+ " | Audio: " + at.map(AudioQualityTier::getDisplayName).orElse("None")
+				+ " | Pass: " + (locked ? "LOCKED" : "Open");
+		gui.centeredText(this.font, modStr, cx, top + 92, locked ? 0xFFFFCC66 : 0xFFAAFFAA);
 
 		String listTitle = bannedTab ? "Banned Devices:" : "Connected Devices:";
-		gui.text(this.font, listTitle, cx - 190, top + 86, 0xFFFFDD88);
+		gui.text(this.font, listTitle, cx - 190, top + 104, 0xFFFFDD88);
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 234, 0xFFAAFFAA);
+			gui.centeredText(this.font, statusMessage, cx, top + 225, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

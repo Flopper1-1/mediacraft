@@ -2,6 +2,9 @@ package com.flopper.mediacraft.client.capture;
 
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.client.audio.SoftwareAudioMixer;
+import com.flopper.mediacraft.client.compat.IrisCompat;
+import com.flopper.mediacraft.client.live.GameRendererCaptureHelper;
+import com.flopper.mediacraft.client.live.LiveSecurityCameraRenderer;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.core.AudioQualityTier;
@@ -18,8 +21,11 @@ import com.flopper.mediacraft.network.ServerCrossDimCameraRenderer;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -66,6 +72,127 @@ public final class ShaderFramebufferCapture {
 	private volatile long lastLiveStreamNanos = 0L;
 	private volatile boolean lastFrameDark = false;
 	private volatile boolean lastFrameBodycam = false;
+	private volatile boolean firstPersonCapturing = false;
+
+	public boolean isFirstPersonCapturing() {
+		return firstPersonCapturing;
+	}
+
+	/**
+	 * When the player switches to Third-Person perspective (F5) while recording or live-streaming,
+	 * renders an isolated First-Person Mode (FPM) pass so video output stays locked in first person!
+	 */
+	public void maybeCaptureFirstPersonPass(GameRenderer gr, DeltaTracker dt, boolean renderLevel) {
+		if (!renderLevel || firstPersonCapturing || LiveSecurityCameraRenderer.isCapturing()
+				|| readbackInFlight.get() || IrisCompat.isRenderingShadowPass()) {
+			return;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || mc.player == null || mc.options.getCameraType().isFirstPerson()) {
+			return;
+		}
+
+		long now = System.nanoTime();
+		boolean holdingCam = (mc.player.getMainHandItem().getItem() instanceof VideoCameraItem)
+				|| (mc.player.getOffhandItem().getItem() instanceof VideoCameraItem);
+		boolean bodycamActive = BodycamHelper.hasBodycamEquipped(mc.player);
+		if (!holdingCam && !bodycamActive) {
+			return; // dark-lens handled cleanly by onPostLevelRender
+		}
+
+		LiveStreamTarget liveTarget = null;
+		boolean liveDue = false;
+		if ((now - lastLiveStreamNanos) >= 150_000_000L) {
+			liveTarget = findActiveLiveStreamTarget(mc);
+			if (liveTarget != null) {
+				liveDue = true;
+			}
+		}
+
+		boolean recDue = false;
+		long recElapsedMs = 0L;
+		if (videoRecording && videoWriter != null) {
+			recElapsedMs = System.currentTimeMillis() - videoStartMs;
+			if (recElapsedMs < this.maxVideoDurationMs) {
+				int effectiveFps = (optMaxFps > 0 && optMaxFps < videoTier.getFps()) ? optMaxFps : videoTier.getFps();
+				long interval = 1_000_000_000L / Math.max(1, effectiveFps);
+				if ((now - lastVideoFrameNanos) >= interval) {
+					recDue = true;
+				}
+			}
+		}
+
+		if (!recDue && !liveDue) {
+			return;
+		}
+		if (!readbackInFlight.compareAndSet(false, true)) {
+			return;
+		}
+
+		if (recDue) {
+			lastVideoFrameNanos = now;
+			this.lastFrameBodycam = !holdingCam && bodycamActive;
+			this.lastFrameDark = false;
+		}
+		if (liveDue) {
+			lastLiveStreamNanos = now;
+		}
+		final boolean doRec = recDue;
+		final long finalRecElapsed = recElapsedMs;
+		final McavAsyncWriter targetWriter = videoWriter;
+		final LiveStreamTarget finalLiveTarget = liveDue ? liveTarget : null;
+
+		CameraType savedType = mc.options.getCameraType();
+		AutoCloseable irisIsolation = IrisCompat.beginIsolatedCapture();
+		firstPersonCapturing = true;
+		mc.options.setCameraType(CameraType.FIRST_PERSON);
+		boolean screenshotTaken = false;
+		try {
+			gr.setRenderBlockOutline(false);
+			gr.update(dt);
+			gr.extract(dt, true);
+			if (gr instanceof GameRendererCaptureHelper helper) {
+				helper.mediacraft$prepareOffscreenLevelRender();
+			}
+			gr.renderLevel();
+			screenshotTaken = true;
+			Screenshot.takeScreenshot(gr.mainRenderTarget(), img -> {
+				try {
+					int srcW = img.getWidth();
+					int srcH = img.getHeight();
+					int[] argb = img.getPixels();
+					if (doRec && targetWriter != null && videoRecording) {
+						targetWriter.submitFrame(argb, srcW, srcH, finalRecElapsed);
+					}
+					if (finalLiveTarget != null) {
+						dispatchLiveStreamFrame(finalLiveTarget, argb, srcW, srcH);
+					}
+				} finally {
+					img.close();
+					readbackInFlight.set(false);
+				}
+			});
+			if (gr instanceof GameRendererCaptureHelper helper) {
+				helper.mediacraft$clearMainTarget();
+			}
+		} catch (Throwable t) {
+			if (!screenshotTaken) {
+				readbackInFlight.set(false);
+			}
+			MediaCraftMod.LOGGER.error("FPM video capture pass failed", t);
+		} finally {
+			if (irisIsolation != null) {
+				try {
+					irisIsolation.close();
+				} catch (Throwable ignored) {
+				}
+			}
+			mc.options.setCameraType(savedType);
+			firstPersonCapturing = false;
+			gr.setRenderBlockOutline(true);
+			gr.update(dt);
+		}
+	}
 
 	private record LiveStreamTarget(UUID cameraId, BlockPos monPos, Identifier monDim) {
 	}
@@ -353,6 +480,9 @@ public final class ShaderFramebufferCapture {
 				java.util.Arrays.fill(black, 0xFF050507);
 				dispatchLiveStreamFrame(liveTarget, black, ServerCrossDimCameraRenderer.W, ServerCrossDimCameraRenderer.H);
 			}
+			return;
+		}
+		if (!mc.options.getCameraType().isFirstPerson()) {
 			return;
 		}
 
