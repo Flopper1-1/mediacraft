@@ -1,0 +1,67 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": {
+        "type": "minecraft:uniform",
+        "min": 4,
+        "max": 7
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:copper_ingot",
+          "weight": 10,
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": { "type": "minecraft:uniform", "min": 2, "max": 7 }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:redstone",
+          "weight": 8,
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": { "type": "minecraft:uniform", "min": 2, "max": 6 }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mediacraft:wire",
+          "weight": 8,
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": { "type": "minecraft:uniform", "min": 4, "max": 10 }
+          }
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mediacraft:flash_drive",
+          "weight": 4
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mediacraft:audio_module_copper",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mediacraft:video_module_copper",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mediacraft:internet_module_copper",
+          "weight": 3
+        },
+        {
+          "type": "minecraft:item",
+          "name": "mediacraft:hard_drive_copper",
+          "weight": 2
+        }
+      ]
+    }
+  ],
+  "random_sequence": "mediacraft:chests/advanced_village_datacenter"
+}

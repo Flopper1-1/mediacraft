@@ -136,7 +136,20 @@ class RecipeAndAssetValidationTest {
 				"Missing gold_golem entity texture");
 		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/tags/worldgen/biome/has_structure/advanced_village.json")));
 		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/worldgen/structure/advanced_village.json")));
-		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/worldgen/structure_set/advanced_villages.json")));
+		assertFalse(Files.exists(res.resolve("data/mediacraft/worldgen/structure_set/advanced_villages.json")),
+				"Old overlapping advanced_villages structure_set must be removed");
+		String villagesJsonText = Files.readString(res.resolve("data/minecraft/worldgen/structure_set/villages.json"));
+		JsonObject villagesJson = JsonParser.parseString(villagesJsonText).getAsJsonObject();
+		assertTrue(villagesJson.getAsJsonArray("structures").toString().contains("mediacraft:advanced_village"),
+				"Vanilla villages structure_set override must include mediacraft:advanced_village");
+
+		for (String lootName : List.of("apartment", "office", "datacenter", "farm", "fishing")) {
+			Path lootPath = res.resolve("data/mediacraft/loot_table/chests/advanced_village_" + lootName + ".json");
+			assertTrue(Files.isRegularFile(lootPath), "Missing loot table: " + lootPath);
+			JsonObject lootObj = JsonParser.parseString(Files.readString(lootPath)).getAsJsonObject();
+			assertEquals("minecraft:chest", lootObj.get("type").getAsString());
+			assertTrue(lootObj.has("pools"), "Loot table missing pools: " + lootName);
+		}
 
 		JsonParser.parseString(Files.readString(res.resolve("fabric.mod.json")));
 		JsonParser.parseString(Files.readString(res.resolve("mediacraft.mixins.json")));

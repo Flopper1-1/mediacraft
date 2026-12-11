@@ -3,9 +3,12 @@ package com.flopper.mediacraft.entity;
 import com.flopper.mediacraft.block.MonitorBlockEntity;
 import com.flopper.mediacraft.village.AdvancedVillageManager;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -80,10 +83,11 @@ public class GoldGolemEntity extends IronGolem {
         long now = level.getGameTime();
         if (now - this.lastAlertGameTime >= 60L) {
             this.lastAlertGameTime = now;
-            this.playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 1.4F, 1.35F);
-            if (culprit instanceof net.minecraft.server.level.ServerPlayer sp) {
-                sp.sendSystemMessage(Component.translatable("message.mediacraft.gold_golem_alert", crimeLabel));
-            }
+            level.playSound(null, this.blockPosition(), SoundEvents.BELL_RESONATE, SoundSource.HOSTILE, 1.5F, 1.25F);
+            level.playSound(null, culprit.blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.HOSTILE, 1.0F, 1.4F);
+            level.sendParticles(ParticleTypes.ANGRY_VILLAGER, this.getX(), this.getY() + 2.4, this.getZ(), 10, 0.5, 0.4, 0.5, 0.05);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, culprit.getX(), culprit.getY() + 1.2, culprit.getZ(), 14, 0.4, 0.6, 0.4, 0.1);
+            culprit.addEffect(new MobEffectInstance(MobEffects.GLOWING, 300, 0, false, true, true));
         }
     }
 
