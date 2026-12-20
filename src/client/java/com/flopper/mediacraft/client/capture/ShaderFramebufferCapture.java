@@ -153,9 +153,9 @@ public final class ShaderFramebufferCapture {
 			gr.update(dt);
 			gr.extract(dt, true);
 			if (gr instanceof GameRendererCaptureHelper helper) {
-				helper.mediacraft$prepareOffscreenLevelRender();
+				helper.mediacraft$prepareOffscreenLevelRender(dt);
 			}
-			gr.renderLevel();
+			gr.renderLevel(dt);
 			screenshotTaken = true;
 			Screenshot.takeScreenshot(gr.mainRenderTarget(), img -> {
 				try {

@@ -110,14 +110,14 @@ public class MediaCraftClient implements ClientModInitializer {
 
 		recordToggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.mediacraft.record_toggle",
-				InputConstants.Type.KEYBOARD,
+				InputConstants.Type.KEYSYM,
 				InputConstants.KEY_V,
 				KEY_CATEGORY
 		));
 
 		snapPhotoKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.mediacraft.snap_photo",
-				InputConstants.Type.KEYBOARD,
+				InputConstants.Type.KEYSYM,
 				InputConstants.KEY_P,
 				KEY_CATEGORY
 		));

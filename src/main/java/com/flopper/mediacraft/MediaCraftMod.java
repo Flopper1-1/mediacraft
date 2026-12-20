@@ -149,7 +149,7 @@ public class MediaCraftMod implements ModInitializer {
 			}
 		});
 
-		LOGGER.info("MediaCraft initialized for Minecraft 26.3!");
+		LOGGER.info("MediaCraft initialized for Minecraft 26.2!");
 	}
 
 	public static Identifier id(String path) {

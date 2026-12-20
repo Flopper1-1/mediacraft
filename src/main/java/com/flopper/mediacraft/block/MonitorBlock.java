@@ -7,6 +7,7 @@ import com.flopper.mediacraft.core.ModDataComponents.DeviceLinkData;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import net.minecraft.ChatFormatting;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -40,7 +41,13 @@ import java.util.Optional;
  * into a seamless multi-block screen (up to 8x6) displaying live Security Camera feeds or Flash Drive videos.
  */
 public class MonitorBlock extends BaseEntityBlock {
+	public static final MapCodec<MonitorBlock> CODEC = simpleCodec(MonitorBlock::new);
 	public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+
+	@Override
+	protected MapCodec<? extends BaseEntityBlock> codec() {
+		return CODEC;
+	}
 
 	public MonitorBlock(Properties properties) {
 		super(properties);

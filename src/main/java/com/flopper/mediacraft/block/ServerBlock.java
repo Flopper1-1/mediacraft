@@ -10,6 +10,7 @@ import com.flopper.mediacraft.item.VideoCameraItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.network.ModNetworking;
 import net.minecraft.ChatFormatting;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -48,7 +49,13 @@ import java.util.Optional;
  * - Shift+Right-Click with a Video Camera, Photo Camera, or Music Player pairs it directly (when open).
  */
 public class ServerBlock extends BaseEntityBlock {
+	public static final MapCodec<ServerBlock> CODEC = simpleCodec(ServerBlock::new);
 	public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+
+	@Override
+	protected MapCodec<? extends BaseEntityBlock> codec() {
+		return CODEC;
+	}
 	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
 
 	public ServerBlock(Properties properties) {

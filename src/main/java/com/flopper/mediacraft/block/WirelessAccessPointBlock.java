@@ -5,6 +5,7 @@ import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import net.minecraft.ChatFormatting;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -37,7 +38,13 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * devices, Monitors, or Servers adopt its extended wireless range.
  */
 public class WirelessAccessPointBlock extends BaseEntityBlock {
+	public static final MapCodec<WirelessAccessPointBlock> CODEC = simpleCodec(WirelessAccessPointBlock::new);
 	public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+
+	@Override
+	protected MapCodec<? extends BaseEntityBlock> codec() {
+		return CODEC;
+	}
 	private static final VoxelShape SHAPE = Block.box(2.0, 0.0, 2.0, 14.0, 6.0, 14.0);
 
 	public WirelessAccessPointBlock(Properties properties) {

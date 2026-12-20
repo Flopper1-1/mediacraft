@@ -354,21 +354,37 @@ public final class ModNetworking {
 		public static final byte ACTION_COPY_SERVER_VIDEO_TO_DRIVE = 17;
 
 		public static final Type<VideoCameraActionC2SPayload> ID = new Type<>(MediaCraftMod.id("video_camera_action"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, VideoCameraActionC2SPayload> CODEC = StreamCodec.composite(
-				ByteBufCodecs.VAR_INT, VideoCameraActionC2SPayload::handOrdinal,
-				ByteBufCodecs.BYTE, VideoCameraActionC2SPayload::action,
-				ByteBufCodecs.VAR_INT, VideoCameraActionC2SPayload::invSlot,
-				ModDataComponents.VIDEO_FILTER_STREAM_CODEC, VideoCameraActionC2SPayload::videoFilter,
-				ModDataComponents.AUDIO_FILTER_STREAM_CODEC, VideoCameraActionC2SPayload::audioFilter,
-				ByteBufCodecs.FLOAT, VideoCameraActionC2SPayload::brightness,
-				ByteBufCodecs.FLOAT, VideoCameraActionC2SPayload::contrast,
-				ByteBufCodecs.FLOAT, VideoCameraActionC2SPayload::saturation,
-				ByteBufCodecs.VAR_INT, VideoCameraActionC2SPayload::previewMaxHeight,
-				ByteBufCodecs.VAR_INT, VideoCameraActionC2SPayload::previewMaxFps,
-				ByteBufCodecs.VAR_INT, VideoCameraActionC2SPayload::previewMaxAudioKbps,
-				ByteBufCodecs.BOOL, VideoCameraActionC2SPayload::previewForceMono,
-				ByteBufCodecs.STRING_UTF8, VideoCameraActionC2SPayload::textValue,
-				VideoCameraActionC2SPayload::new
+		public static final StreamCodec<RegistryFriendlyByteBuf, VideoCameraActionC2SPayload> CODEC = StreamCodec.of(
+				(buf, p) -> {
+					buf.writeVarInt(p.handOrdinal());
+					buf.writeByte(p.action());
+					buf.writeVarInt(p.invSlot());
+					ModDataComponents.VIDEO_FILTER_STREAM_CODEC.encode(buf, p.videoFilter());
+					ModDataComponents.AUDIO_FILTER_STREAM_CODEC.encode(buf, p.audioFilter());
+					buf.writeFloat(p.brightness());
+					buf.writeFloat(p.contrast());
+					buf.writeFloat(p.saturation());
+					buf.writeVarInt(p.previewMaxHeight());
+					buf.writeVarInt(p.previewMaxFps());
+					buf.writeVarInt(p.previewMaxAudioKbps());
+					buf.writeBoolean(p.previewForceMono());
+					ByteBufCodecs.STRING_UTF8.encode(buf, p.textValue());
+				},
+				buf -> new VideoCameraActionC2SPayload(
+						buf.readVarInt(),
+						buf.readByte(),
+						buf.readVarInt(),
+						ModDataComponents.VIDEO_FILTER_STREAM_CODEC.decode(buf),
+						ModDataComponents.AUDIO_FILTER_STREAM_CODEC.decode(buf),
+						buf.readFloat(),
+						buf.readFloat(),
+						buf.readFloat(),
+						buf.readVarInt(),
+						buf.readVarInt(),
+						buf.readVarInt(),
+						buf.readBoolean(),
+						ByteBufCodecs.STRING_UTF8.decode(buf)
+				)
 		);
 
 		@Override
@@ -508,21 +524,37 @@ public final class ModNetworking {
 		public static final byte ACTION_SWAP_DRIVE = 1;
 
 		public static final Type<UpdateSecurityCameraC2SPayload> ID = new Type<>(MediaCraftMod.id("update_security_camera"));
-		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateSecurityCameraC2SPayload> CODEC = StreamCodec.composite(
-				BlockPos.STREAM_CODEC, UpdateSecurityCameraC2SPayload::pos,
-				ByteBufCodecs.BYTE, UpdateSecurityCameraC2SPayload::action,
-				ByteBufCodecs.VAR_INT, UpdateSecurityCameraC2SPayload::invSlot,
-				ByteBufCodecs.STRING_UTF8, UpdateSecurityCameraC2SPayload::cameraName,
-				ByteBufCodecs.FLOAT, UpdateSecurityCameraC2SPayload::yawOffset,
-				ByteBufCodecs.FLOAT, UpdateSecurityCameraC2SPayload::pitch,
-				ByteBufCodecs.BOOL, UpdateSecurityCameraC2SPayload::active,
-				ByteBufCodecs.BOOL, UpdateSecurityCameraC2SPayload::autoPan,
-				ByteBufCodecs.FLOAT, UpdateSecurityCameraC2SPayload::panSpeed,
-				ByteBufCodecs.FLOAT, UpdateSecurityCameraC2SPayload::panRange,
-				ByteBufCodecs.FLOAT, UpdateSecurityCameraC2SPayload::zoom,
-				ByteBufCodecs.BOOL, UpdateSecurityCameraC2SPayload::recordAudio16kbps,
-				ByteBufCodecs.BOOL, UpdateSecurityCameraC2SPayload::recording,
-				UpdateSecurityCameraC2SPayload::new
+		public static final StreamCodec<RegistryFriendlyByteBuf, UpdateSecurityCameraC2SPayload> CODEC = StreamCodec.of(
+				(buf, p) -> {
+					BlockPos.STREAM_CODEC.encode(buf, p.pos());
+					buf.writeByte(p.action());
+					buf.writeVarInt(p.invSlot());
+					ByteBufCodecs.STRING_UTF8.encode(buf, p.cameraName());
+					buf.writeFloat(p.yawOffset());
+					buf.writeFloat(p.pitch());
+					buf.writeBoolean(p.active());
+					buf.writeBoolean(p.autoPan());
+					buf.writeFloat(p.panSpeed());
+					buf.writeFloat(p.panRange());
+					buf.writeFloat(p.zoom());
+					buf.writeBoolean(p.recordAudio16kbps());
+					buf.writeBoolean(p.recording());
+				},
+				buf -> new UpdateSecurityCameraC2SPayload(
+						BlockPos.STREAM_CODEC.decode(buf),
+						buf.readByte(),
+						buf.readVarInt(),
+						ByteBufCodecs.STRING_UTF8.decode(buf),
+						buf.readFloat(),
+						buf.readFloat(),
+						buf.readBoolean(),
+						buf.readBoolean(),
+						buf.readFloat(),
+						buf.readFloat(),
+						buf.readFloat(),
+						buf.readBoolean(),
+						buf.readBoolean()
+				)
 		);
 
 		@Override

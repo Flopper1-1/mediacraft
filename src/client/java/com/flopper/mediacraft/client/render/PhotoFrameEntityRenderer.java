@@ -59,7 +59,7 @@ public class PhotoFrameEntityRenderer extends EntityRenderer<PhotoFrameEntity, P
 		super.submit(state, poseStack, collector, cameraState);
 
 		poseStack.pushPose();
-		poseStack.rotateDegrees(Axis.YP, 180.0F - state.direction.toYRot());
+		poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - state.direction.toYRot()));
 
 		float halfW = 0.44F;
 		float halfH = 0.27F;

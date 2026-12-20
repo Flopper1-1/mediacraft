@@ -55,18 +55,17 @@ public class GameRendererMixin implements GameRendererCaptureHelper {
 	}
 
 	@Override
-	public void mediacraft$prepareOffscreenLevelRender() {
+	public void mediacraft$prepareOffscreenLevelRender(DeltaTracker deltaTracker) {
 		mediacraft$clearMainTarget();
 		WindowRenderState win = this.gameRenderState.windowRenderState;
 		OptionsRenderState opts = this.gameRenderState.optionsRenderState;
 		LevelRenderState lrs = this.gameRenderState.levelRenderState;
-		boolean shouldRender = this.gameRenderState.shouldRenderLevel;
 		this.globalSettingsUniform.update(
 				win.width,
 				win.height,
 				opts.glintStrength,
-				shouldRender ? lrs.gameTime : 0L,
-				shouldRender ? lrs.worldPartialTicks : 0.0F,
+				lrs.gameTime,
+				deltaTracker,
 				opts.menuBackgroundBlurriness,
 				lrs.cameraRenderState.pos,
 				opts.textureFiltering == TextureFilteringMethod.RGSS

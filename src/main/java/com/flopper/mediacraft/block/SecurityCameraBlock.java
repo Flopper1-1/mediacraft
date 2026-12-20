@@ -1,6 +1,7 @@
 package com.flopper.mediacraft.block;
 
 import com.flopper.mediacraft.core.MediaCraftClientHooks;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
@@ -31,7 +32,13 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * pan/tilt/auto-pan/zoom controls, and optional 144p live Flash Drive recording.
  */
 public class SecurityCameraBlock extends BaseEntityBlock {
+	public static final MapCodec<SecurityCameraBlock> CODEC = simpleCodec(SecurityCameraBlock::new);
 	public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
+
+	@Override
+	protected MapCodec<? extends BaseEntityBlock> codec() {
+		return CODEC;
+	}
 	public static final EnumProperty<AttachFace> FACE = BlockStateProperties.ATTACH_FACE;
 
 	private static final VoxelShape SHAPE_FLOOR = Block.box(4.0, 0.0, 4.0, 12.0, 10.0, 12.0);
