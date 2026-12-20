@@ -21,7 +21,7 @@ import com.flopper.mediacraft.network.ModNetworking;
 import com.flopper.mediacraft.network.ModNetworking.MusicPlayerActionC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -584,20 +584,20 @@ public class PortableMusicPlayerScreen extends Screen implements LiveRefreshable
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(10, this.height / 2 - 125);
 		gui.fill(cx - 200, top - 8, cx + 200, top + 225, 0xEE181A22);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		if (playlistTab) {
 			MusicPlaylistData pl = PortableMusicPlayerItem.getPlaylist(getDevice());
 			String tot = MediaCraftClientHooks.get().formatDuration(pl.totalDurationMs());
-			gui.centeredText(this.font,
+			gui.drawCenteredString(this.font,
 					"Unlimited Playlist: " + pl.size() + " tracks (Total " + tot + " — Collects from Audio Disks)",
 					cx, top + 186, 0xFFE0B0FF);
 			if (!statusMessage.isEmpty()) {
-				gui.centeredText(this.font, statusMessage, cx, top + 214, 0xFFAAFFAA);
+				gui.drawCenteredString(this.font, statusMessage, cx, top + 214, 0xFFAAFFAA);
 			}
 			return;
 		}
@@ -616,23 +616,23 @@ public class PortableMusicPlayerScreen extends Screen implements LiveRefreshable
 		} else {
 			discText = "Disc: " + disc.getHoverName().getString();
 		}
-		gui.text(this.font, discText, cx - 190, top + 24, 0xFFFFDD66);
+		gui.drawString(this.font, discText, cx - 190, top + 24, 0xFFFFDD66);
 		String via = PortableMusicPlayerItem.getLocalWriterTier(device).isEmpty() && writerTier.isPresent() ? " [Srv]" : "";
 		String modText = writerTier.isPresent()
 				? "Writer: " + writerTier.get().getDisplayName() + " (" + writerTier.get().formatSpec() + ")" + via
 				: "Writer: NONE (Insert Audio Module!)";
-		gui.text(this.font, modText, cx + 6, top + 24, writerTier.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
+		gui.drawString(this.font, modText, cx + 6, top + 24, writerTier.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
 
 		SoftwareAudioMixer mixer = SoftwareAudioMixer.getInstance();
 		if (mixer.isRecording()) {
 			String rec = "REC " + MediaCraftClientHooks.get().formatDuration(mixer.getElapsedMs());
-			gui.text(this.font, rec, cx - 190, top + 152, 0xFFFF5555);
+			gui.drawString(this.font, rec, cx - 190, top + 152, 0xFFFF5555);
 			int vuW = Math.round(mixer.getVuLevel() * 140);
 			gui.fill(cx - 60, top + 153, cx + 80, top + 159, 0xFF222222);
 			gui.fill(cx - 60, top + 153, cx - 60 + vuW, top + 159, 0xFF55FF55);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 211, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 211, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

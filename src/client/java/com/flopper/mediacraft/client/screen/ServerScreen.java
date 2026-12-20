@@ -10,7 +10,7 @@ import com.flopper.mediacraft.network.MediaNetworkState.ConnectedDevice;
 import com.flopper.mediacraft.network.MediaNetworkState.ServerEntry;
 import com.flopper.mediacraft.network.ModNetworking.UpdateServerC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -417,11 +417,11 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 202, top - 8, cx + 202, top + 242, 0xEE12151C);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		ServerBlockEntity sbe = getServerBe();
 		ServerEntry entry = getEntry(sbe);
@@ -431,15 +431,15 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				: (entry != null && entry.ownerName != null && !entry.ownerName.isEmpty() ? entry.ownerName : "Unowned");
 
 		if (sbe != null && sbe.hasPassword() && !settingsUnlocked) {
-			gui.centeredText(this.font, "MediaCraft Server: " + sbe.getServerName(), cx, top + 12, 0xFFFFFFFF);
-			gui.centeredText(this.font, "Owner: " + ownerStr, cx, top + 28, 0xFF88DDFF);
-			gui.centeredText(this.font, "Settings Locked", cx, top + 56, 0xFFFFCC66);
-			gui.centeredText(this.font, "Enter Server Password to Edit Settings or Publish", cx, top + 70, 0xFFCCCCCC);
+			gui.drawCenteredString(this.font, "MediaCraft Server: " + sbe.getServerName(), cx, top + 12, 0xFFFFFFFF);
+			gui.drawCenteredString(this.font, "Owner: " + ownerStr, cx, top + 28, 0xFF88DDFF);
+			gui.drawCenteredString(this.font, "Settings Locked", cx, top + 56, 0xFFFFCC66);
+			gui.drawCenteredString(this.font, "Enter Server Password to Edit Settings or Publish", cx, top + 70, 0xFFCCCCCC);
 			if (isLocalOwner(sbe, entry)) {
-				gui.centeredText(this.font, "(You own this Server — view access available below)", cx, top + 178, 0xFF88FFAA);
+				gui.drawCenteredString(this.font, "(You own this Server — view access available below)", cx, top + 178, 0xFF88FFAA);
 			}
 			if (!statusMessage.isEmpty()) {
-				gui.centeredText(this.font, statusMessage, cx, top + 225, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+				gui.drawCenteredString(this.font, statusMessage, cx, top + 225, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 			}
 			return;
 		}
@@ -452,7 +452,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				? " [" + sbe.getClusterSizeLabel() + " | " + sbe.getClusterServerCount() + "u]"
 				: "";
 		String header = "MediaCraft Server: " + (sbe != null ? sbe.getServerName() : "Server") + clusterTag;
-		gui.centeredText(this.font, header, cx, top + 1, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, header, cx, top + 1, 0xFFFFFFFF);
 
 		boolean powered = sbe == null || sbe.isPowered();
 		String netStr;
@@ -474,7 +474,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			netStr = "Net: NONE (Pick an Internet Module to activate Server)";
 		}
 		int netColor = !powered ? 0xFFFF8844 : (nt.isPresent() ? 0xFF66EEFF : 0xFFFF6666);
-		gui.centeredText(this.font, netStr, cx, top + 80, netColor);
+		gui.drawCenteredString(this.font, netStr, cx, top + 80, netColor);
 
 		boolean locked = sbe != null && sbe.hasPassword();
 		Optional<HardDriveTier> hdt = sbe != null ? sbe.getHardDriveTier() : Optional.empty();
@@ -484,13 +484,13 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				+ " | Aud:" + at.map(AudioQualityTier::getDisplayName).orElse("None")
 				+ " | HDD:" + hddStr
 				+ " | Pass:" + (locked ? "LOCK" : "Open");
-		gui.centeredText(this.font, modStr, cx, top + 92, locked ? 0xFFFFCC66 : 0xFFAAFFAA);
+		gui.drawCenteredString(this.font, modStr, cx, top + 92, locked ? 0xFFFFCC66 : 0xFFAAFFAA);
 
 		String listTitle = (bannedTab ? "Banned Devices:" : "Connected Devices:") + " (Owner: " + ownerStr + ")";
-		gui.text(this.font, listTitle, cx - 190, top + 104, 0xFFFFDD88);
+		gui.drawString(this.font, listTitle, cx - 190, top + 104, 0xFFFFDD88);
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 225, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 225, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

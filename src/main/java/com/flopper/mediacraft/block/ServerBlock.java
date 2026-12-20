@@ -176,8 +176,8 @@ public class ServerBlock extends BaseEntityBlock {
 				sbe.pushToServerRegistry();
 
 				if (sbe.hasPassword()) {
-					sp.sendOverlayMessage(Component.literal(sbe.getServerName()
-							+ " is password-protected! Use the Server Picker in your device GUI.").withStyle(ChatFormatting.YELLOW));
+					sp.displayClientMessage(Component.literal(sbe.getServerName()
+							+ " is password-protected! Use the Server Picker in your device GUI.").withStyle(ChatFormatting.YELLOW), true);
 					return InteractionResult.SUCCESS;
 				}
 
@@ -198,9 +198,9 @@ public class ServerBlock extends BaseEntityBlock {
 					stack.set(ModDataComponents.DEVICE_LINK_DATA, link.withServer(Optional.of(sbe.getServerId())));
 					sp.inventoryMenu.broadcastChanges();
 					ModNetworking.sendNetworkDirectoryToPlayer(sp);
-					sp.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN));
+					sp.displayClientMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN), true);
 				} else {
-					sp.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+					sp.displayClientMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED), true);
 				}
 			}
 			return InteractionResult.SUCCESS;

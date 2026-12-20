@@ -181,21 +181,21 @@ public class MonitorBlock extends BaseEntityBlock {
 				);
 				var monNet = mbe.inspectInternetCoverage(sl);
 				if (camNet.effectiveTier() == null) {
-					sp.sendOverlayMessage(Component.literal("Video Camera needs an Internet Module to stream!")
-							.withStyle(ChatFormatting.RED));
+					sp.displayClientMessage(Component.literal("Video Camera needs an Internet Module to stream!")
+							.withStyle(ChatFormatting.RED), true);
 					return InteractionResult.SUCCESS;
 				}
 				if (monNet.effectiveTier() == null) {
-					sp.sendOverlayMessage(Component.literal("Monitor needs an Internet Module to receive live Video Camera streams!")
-							.withStyle(ChatFormatting.RED));
+					sp.displayClientMessage(Component.literal("Monitor needs an Internet Module to receive live Video Camera streams!")
+							.withStyle(ChatFormatting.RED), true);
 					return InteractionResult.SUCCESS;
 				}
 				Identifier monDim = sl.dimension().identifier();
 				stack.set(ModDataComponents.DEVICE_LINK_DATA,
 						link.withStreamMonitor(Optional.of(mbe.getControllerPos()), Optional.of(monDim), true));
 				mbe.setLinkedVideoCamera(Optional.of(link.deviceId()), sp.getName().getString() + "'s Video Cam");
-				sp.sendOverlayMessage(Component.literal("Video Camera LIVE STREAMING to Monitor ("
-						+ monNet.effectiveRange() + "m max range)!").withStyle(ChatFormatting.GREEN));
+				sp.displayClientMessage(Component.literal("Video Camera LIVE STREAMING to Monitor ("
+						+ monNet.effectiveRange() + "m max range)!").withStyle(ChatFormatting.GREEN), true);
 			}
 			return InteractionResult.SUCCESS;
 		}

@@ -17,7 +17,7 @@ import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -133,10 +133,6 @@ public class MonitorBlockEntityRenderer implements BlockEntityRenderer<MonitorBl
 			return false;
 		}
 		Camera cam = Minecraft.getInstance().gameRenderer.getMainCamera();
-		Frustum frustum = cam.getCullFrustum();
-		if (frustum != null && !frustum.isVisible(box)) {
-			return false;
-		}
 		if (distSq > 16.0) {
 			Vector3fc fwd = cam.forwardVector();
 			Vec3 dir = center.subtract(cameraPos).normalize();

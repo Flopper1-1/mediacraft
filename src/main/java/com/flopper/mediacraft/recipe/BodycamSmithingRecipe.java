@@ -5,6 +5,7 @@ import com.flopper.mediacraft.core.BodycamHelper;
 import com.flopper.mediacraft.core.ModDataComponents;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -39,7 +40,17 @@ public class BodycamSmithingRecipe implements SmithingRecipe {
 	public static final RecipeSerializer<BodycamSmithingRecipe> SERIALIZER = Registry.register(
 			BuiltInRegistries.RECIPE_SERIALIZER,
 			MediaCraftMod.id("bodycam_smithing"),
-			new RecipeSerializer<>(MAP_CODEC, STREAM_CODEC)
+			new RecipeSerializer<>() {
+				@Override
+				public MapCodec<BodycamSmithingRecipe> codec() {
+					return MAP_CODEC;
+				}
+
+				@Override
+				public StreamCodec<RegistryFriendlyByteBuf, BodycamSmithingRecipe> streamCodec() {
+					return STREAM_CODEC;
+				}
+			}
 	);
 
 	private final Ingredient template;
@@ -65,7 +76,7 @@ public class BodycamSmithingRecipe implements SmithingRecipe {
 	}
 
 	@Override
-	public ItemStack assemble(SmithingRecipeInput input) {
+	public ItemStack assemble(SmithingRecipeInput input, HolderLookup.Provider registries) {
 		ItemStack result = input.base().copyWithCount(1);
 		result.set(ModDataComponents.BODYCAM_ATTACHED, true);
 		return result;

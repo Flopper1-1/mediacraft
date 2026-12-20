@@ -11,7 +11,7 @@ import com.flopper.mediacraft.network.MediaNetworkState.CameraEntry;
 import com.flopper.mediacraft.network.ModNetworking.UpdateMonitorC2SPayload;
 import com.flopper.mediacraft.network.WirelessNetworkGraph;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -374,7 +374,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		MonitorBlockEntity mbe = getMonitor();
 		Identifier feedTex = null;
 		String noSignalMsg = "NO SIGNAL - Link Camera or Play Drive";
@@ -418,21 +418,21 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 				gui.blit(RenderPipelines.GUI_TEXTURED, feedTex, 10, 10, 0.0F, 0.0F,
 						this.width - 20, this.height - 20, this.width - 20, this.height - 20);
 			} else {
-				gui.centeredText(this.font, noSignalMsg, this.width / 2, this.height / 2, 0xFFFF5555);
+				gui.drawCenteredString(this.font, noSignalMsg, this.width / 2, this.height / 2, 0xFFFF5555);
 			}
-			super.extractRenderState(gui, mouseX, mouseY, partialTick);
+			super.render(gui, mouseX, mouseY, partialTick);
 			return;
 		}
 
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 202, top - 10, cx + 202, top + 242, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		String sizeLabel = mbe != null
 				? mbe.getMonitorName() + " (" + mbe.getScreenWidth() + "x" + mbe.getScreenHeight() + ") [MFR:" + mbe.getManufacturerId() + "]"
 				: "Monitor";
-		gui.centeredText(this.font, sizeLabel, cx, top - 3, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, sizeLabel, cx, top - 3, 0xFFFFFFFF);
 
 		int vw = 152;
 		int vh = 72;
@@ -442,7 +442,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 		if (feedTex != null) {
 			gui.blit(RenderPipelines.GUI_TEXTURED, feedTex, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
 		} else {
-			gui.centeredText(this.font, noSignalMsg, cx, vy + vh / 2 - 4, 0xFFAAAAAA);
+			gui.drawCenteredString(this.font, noSignalMsg, cx, vy + vh / 2 - 4, 0xFFAAAAAA);
 		}
 
 		var cov = (mbe != null && minecraft != null && minecraft.level != null)
@@ -459,10 +459,10 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 				? ("Cloud: " + mbe.getServerVideoTitle() + " | ")
 				: (hasDrive ? "Audio ON | " : "Audio Muted (No Drive) | ");
 		String statusTop = cloudTitle + netStr;
-		gui.centeredText(this.font, statusTop, cx, top + 150, cov.effectiveTier() != null ? 0xFF66EEFF : 0xFFFFCC66);
+		gui.drawCenteredString(this.font, statusTop, cx, top + 150, cov.effectiveTier() != null ? 0xFF66EEFF : 0xFFFFCC66);
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 229, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 229, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

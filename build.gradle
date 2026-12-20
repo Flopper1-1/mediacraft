@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
 	id 'maven-publish'
 }
 
@@ -17,10 +17,6 @@ repositories {
 	}
 }
 
-sourceSets {
-	playtest {}
-}
-
 loom {
 	splitEnvironmentSourceSets()
 
@@ -29,35 +25,14 @@ loom {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
-		"mediacraft-playtest" {
-			sourceSet sourceSets.playtest
-		}
-	}
-
-	runs {
-		playtestClient {
-			inherit client
-			name = "MediaCraft Playtest Client"
-			source sourceSets.playtest
-			property("mediacraft.playtest.enabled", "true")
-			property("mediacraft.playtest.port", System.getProperty("mediacraft.playtest.port", "25599"))
-			property("mediacraft.playtest.bind", System.getProperty("mediacraft.playtest.bind", "127.0.0.1"))
-			vmArg "-Xmx3G"
-		}
-	}
-}
-
-sourceSets {
-	playtest {
-		compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output + sourceSets.client.compileClasspath + sourceSets.client.output
-		runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output + sourceSets.client.runtimeClasspath + sourceSets.client.output
 	}
 }
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	compileOnly "de.maxhenkel.voicechat:voicechat-api:${project.voicechat_api_version}"
 
@@ -85,14 +60,14 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = 21
 }
 
 java {
 	withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
 }
 
 jar {
@@ -105,14 +80,14 @@ jar {
 }
 
 tasks.register('buildMrpack', Zip) {
-	dependsOn tasks.named('jar')
+	dependsOn tasks.named('remapJar')
 	archiveBaseName = 'mediacraft'
 	archiveVersion = project.version.toString()
 	archiveExtension = 'mrpack'
 	destinationDirectory = layout.buildDirectory.dir('libs')
 
 	from('packaging/modrinth.index.json')
-	from(tasks.named('jar')) {
+	from(tasks.named('remapJar')) {
 		into('overrides/mods')
 	}
 }
@@ -128,4 +103,3 @@ publishing {
 		}
 	}
 }
-

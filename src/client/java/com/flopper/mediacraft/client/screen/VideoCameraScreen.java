@@ -26,7 +26,7 @@ import com.flopper.mediacraft.network.ModNetworking.VideoCameraActionC2SPayload;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -1034,7 +1034,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		if (fullscreen) {
 			gui.fill(0, 0, this.width, this.height, 0xFF000000);
 			advancePlaybackClock();
@@ -1053,21 +1053,21 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 			if (frameTextureId != null) {
 				gui.blit(RenderPipelines.GUI_TEXTURED, frameTextureId, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
 			} else {
-				gui.centeredText(this.font, "No video loaded", this.width / 2, this.height / 2 - 8, 0xFFAAAAAA);
+				gui.drawCenteredString(this.font, "No video loaded", this.width / 2, this.height / 2 - 8, 0xFFAAAAAA);
 			}
 
 			seekX = 12;
 			seekY = this.height - 34;
 			seekW = Math.max(60, this.width - 110);
 			drawScrubber(gui, seekX + seekW + 6, seekY - 2);
-			super.extractRenderState(gui, mouseX, mouseY, partialTick);
+			super.render(gui, mouseX, mouseY, partialTick);
 			return;
 		}
 
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 200, top - 8, cx + 200, top + 248, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		if (!watchTab) {
 			ItemStack cam = getCamera();
@@ -1081,16 +1081,16 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 			String driveLine = drive.isEmpty() ? "Drive: [Empty]" : "Drive: " + fd.clipCount() + " clip(s) [" + usedStr + "]";
 			String mfr = DeviceSlotHelper.readLinkData(cam).safeManufacturerId();
 			if (!mfr.isEmpty()) {
-				gui.centeredText(this.font, "MFR: " + mfr, cx + 30, top + 7, 0xFF55DDDD);
+				gui.drawCenteredString(this.font, "MFR: " + mfr, cx + 30, top + 7, 0xFF55DDDD);
 			}
 			String modLine = "V:" + vt.map(VideoQualityTier::getResolutionLabel).orElse("-")
 					+ " A:" + at.map(a -> a.getBitrateKbps() + "k").orElse("-")
 					+ " N:" + nt.map(InternetQualityTier::getDisplayName).orElse("-");
-			gui.text(this.font, modLine, cx - 190, top + 91, 0xFF88FFAA);
-			gui.text(this.font, driveLine, cx + 190 - this.font.width(driveLine), top + 91, 0xFFFFDD66);
-			gui.text(this.font, "Free Optimization Caps (Recording & Photos):", cx - 190, top + 148, 0xFFBBBBDD);
+			gui.drawString(this.font, modLine, cx - 190, top + 91, 0xFF88FFAA);
+			gui.drawString(this.font, driveLine, cx + 190 - this.font.width(driveLine), top + 91, 0xFFFFDD66);
+			gui.drawString(this.font, "Free Optimization Caps (Recording & Photos):", cx - 190, top + 148, 0xFFBBBBDD);
 			if (!statusMessage.isEmpty()) {
-				gui.centeredText(this.font, statusMessage, cx, top + 196, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+				gui.drawCenteredString(this.font, statusMessage, cx, top + 196, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 			}
 			return;
 		}
@@ -1108,7 +1108,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 		} else {
 			FlashDriveData fd = getDriveData();
 			String msg = fd.isBlank() ? "Insert a recorded Flash Drive" : "Loading video...";
-			gui.centeredText(this.font, msg, cx, vy + vh / 2 - 4, 0xFFAAAAAA);
+			gui.drawCenteredString(this.font, msg, cx, vy + vh / 2 - 4, 0xFFAAAAAA);
 		}
 
 		seekX = vx;
@@ -1117,11 +1117,11 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 		drawScrubber(gui, vx + vw + 8, vy + vh - 6);
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 236, 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 236, 0xFFAAFFAA);
 		}
 	}
 
-	private void drawScrubber(GuiGraphicsExtractor gui, int timeX, int timeY) {
+	private void drawScrubber(GuiGraphics gui, int timeX, int timeY) {
 		gui.fill(seekX, seekY, seekX + seekW, seekY + 5, 0xFF333844);
 		if (reader != null && reader.getHeader().durationMs() > 0) {
 			double frac = Math.max(0.0, Math.min(1.0, (double) playbackPosMs / reader.getHeader().durationMs()));
@@ -1130,7 +1130,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 			gui.fill(seekX + fillW - 2, seekY - 2, seekX + fillW + 2, seekY + 7, 0xFFFFFFFF);
 			String timeStr = MediaCraftClientHooks.get().formatDuration(playbackPosMs)
 					+ " / " + MediaCraftClientHooks.get().formatDuration(reader.getHeader().durationMs());
-			gui.text(this.font, timeStr, timeX, timeY, 0xFFCCCCCC);
+			gui.drawString(this.font, timeStr, timeX, timeY, 0xFFCCCCCC);
 		}
 	}
 

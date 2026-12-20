@@ -9,7 +9,7 @@ import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.network.ModNetworking.PhotoCameraActionC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -158,31 +158,31 @@ public class PhotoCameraScreen extends Screen implements LiveRefreshableScreen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(20, this.height / 2 - 80);
 		gui.fill(cx - 140, top - 10, cx + 140, top + 162, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		String mfr = DeviceSlotHelper.readLinkData(getCamera()).safeManufacturerId();
 		String header = "Photo Camera" + (!mfr.isEmpty() ? (" [MFR:" + mfr + "]") : "");
-		gui.centeredText(this.font, header, cx, top - 2, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, header, cx, top - 2, 0xFFFFFFFF);
 		ItemStack cam = getCamera();
 		Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(cam);
 		if (vt.isPresent()) {
 			String via = PhotoCameraItem.getLocalVideoTier(cam).isEmpty() ? " [Server]" : "";
-			gui.centeredText(this.font,
+			gui.drawCenteredString(this.font,
 					"Module: " + vt.get().getDisplayName() + " (" + vt.get().getWidth() + "x" + vt.get().getHeight() + ")" + via,
 					cx, top + 16, 0xFF66FF88);
 		} else {
-			gui.centeredText(this.font, "Module: NONE (Pick Video Mod or Link Server)", cx, top + 16, 0xFFFF6666);
+			gui.drawCenteredString(this.font, "Module: NONE (Pick Video Mod or Link Server)", cx, top + 16, 0xFFFF6666);
 		}
 		DeviceLinkData link = DeviceSlotHelper.readLinkData(cam);
 		BlockPos origin = (minecraft != null && minecraft.player != null) ? minecraft.player.blockPosition() : BlockPos.ZERO;
 		String srvLive = ServerLinkUiHelper.describeLiveStatus(link.linkedServerId(), link.deviceId(), origin, ServerLinkUiHelper.currentDimId());
-		gui.centeredText(this.font, srvLive, cx, top + 27, srvLive.startsWith("Connected") ? 0xFF66EEFF : 0xFFBBBBCC);
+		gui.drawCenteredString(this.font, srvLive, cx, top + 27, srvLive.startsWith("Connected") ? 0xFF66EEFF : 0xFFBBBBCC);
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 146, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 146, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

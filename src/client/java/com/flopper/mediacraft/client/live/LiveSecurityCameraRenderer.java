@@ -274,8 +274,8 @@ public final class LiveSecurityCameraRenderer {
 		capturing = true;
 		try {
 			gr.setRenderBlockOutline(false);
-			gr.update(dt, true);
-			gr.extract(dt, true);
+			// 1.21.11 has no gr.update
+			// 1.21.11 has no gr.extract
 			if (gr instanceof GameRendererCaptureHelper helper) {
 				helper.mediacraft$prepareOffscreenLevelRender(dt);
 			}
@@ -328,7 +328,7 @@ public final class LiveSecurityCameraRenderer {
 			}
 			capturing = false;
 			gr.setRenderBlockOutline(true);
-			gr.update(dt, true);
+			// 1.21.11 has no gr.update
 		}
 	}
 
@@ -364,7 +364,7 @@ public final class LiveSecurityCameraRenderer {
 		double fovScaleX = 0.85 / zoom;
 		double fovScaleY = fovScaleX * ((double) FEED_H / FEED_W);
 
-		long dayTime = level.getDefaultClockTime() % 24000L;
+		long dayTime = level.getDayTime() % 24000L;
 		float sunFactor = dayTime < 12000L ? 1.0f : (dayTime < 13500L ? 0.45f : (dayTime > 22500L ? 0.55f : 0.14f));
 
 		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
@@ -454,7 +454,7 @@ public final class LiveSecurityCameraRenderer {
 		double zBias = face == AttachFace.WALL ? facing.getStepZ() * 0.25 : 0.0;
 		Vec3 origin = Vec3.atCenterOf(cam.getBlockPos()).add(xBias, yBias, zBias);
 
-		long dayTime = level.getDefaultClockTime() % 24000L;
+		long dayTime = level.getDayTime() % 24000L;
 		float sunFactor = dayTime < 12000L ? 1.0f : (dayTime < 13500L ? 0.45f : (dayTime > 22500L ? 0.55f : 0.14f));
 		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
 		int camBlockX = cam.getBlockPos().getX();

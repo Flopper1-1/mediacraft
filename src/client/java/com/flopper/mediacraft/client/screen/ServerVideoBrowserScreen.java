@@ -20,7 +20,7 @@ import com.flopper.mediacraft.network.ModNetworking.VideoCameraActionC2SPayload;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -477,26 +477,26 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
         int cx = this.width / 2;
         int top = Math.max(8, this.height / 2 - 128);
         gui.fill(cx - 202, top - 8, cx + 202, top + 236, 0xEE12151C);
-        super.extractRenderState(gui, mouseX, mouseY, partialTick);
+        super.render(gui, mouseX, mouseY, partialTick);
 
         ServerEntry entry = ClientNetworkDirectory.getServer(serverId);
         String srvName = entry != null ? entry.name : "Server";
         String modeTag = publicMode ? " [Public Mode]" : " [Private Library]";
-        gui.centeredText(this.font, srvName + modeTag, cx, top + 1, 0xFFFFFFFF);
+        gui.drawCenteredString(this.font, srvName + modeTag, cx, top + 1, 0xFFFFFFFF);
 
         if (previewingEntry != null) {
             String title = previewingEntry.title + " (" + formatDuration(previewingEntry.durationMs) + ")";
-            gui.centeredText(this.font, title, cx, top + 15, 0xFF66EEFF);
+            gui.drawCenteredString(this.font, title, cx, top + 15, 0xFF66EEFF);
             advanceAndRenderPreview(gui, cx, top + 30);
             return;
         }
 
         if (entry == null || entry.hardDriveTier() == null) {
-            gui.centeredText(this.font, "No Hard Drive Module installed on Server", cx, top + 14, 0xFFFF6666);
+            gui.drawCenteredString(this.font, "No Hard Drive Module installed on Server", cx, top + 14, 0xFFFF6666);
         } else {
             HardDriveTier hd = entry.hardDriveTier();
             int totalStored = entry.storedVideos != null ? entry.storedVideos.size() : 0;
@@ -504,17 +504,17 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
                     + formatDuration(entry.usedStorageDurationMs()) + " / "
                     + formatDuration(entry.maxStorageDurationMs())
                     + " (" + totalStored + " visible)";
-            gui.centeredText(this.font, capLine, cx, top + 14, 0xFF88FFAA);
+            gui.drawCenteredString(this.font, capLine, cx, top + 14, 0xFF88FFAA);
         }
 
         boolean isOwner = isLocalOwner(entry);
         boolean unlocked = isLibraryUnlocked(entry);
         if (!publicMode && !unlocked) {
             if (!isOwner) {
-                gui.centeredText(this.font, "Library Locked — Enter the Server Password", cx, top + 114, 0xFFFFCC66);
-                gui.centeredText(this.font, "to view private videos & publish manually.", cx, top + 128, 0xFFAAAAAA);
+                gui.drawCenteredString(this.font, "Library Locked — Enter the Server Password", cx, top + 114, 0xFFFFCC66);
+                gui.drawCenteredString(this.font, "to view private videos & publish manually.", cx, top + 128, 0xFFAAAAAA);
             } else {
-                gui.centeredText(this.font, "Owner View — Enter Server Password to Publish/Delete", cx, top + 206, 0xFFFFCC66);
+                gui.drawCenteredString(this.font, "Owner View — Enter Server Password to Publish/Delete", cx, top + 206, 0xFFFFCC66);
             }
         } else if (entry != null) {
             int visibleCount = 0;
@@ -527,23 +527,23 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
                 String emptyMsg = publicMode
                         ? "No public videos published yet. Publish from Private Library."
                         : "No videos stored in Private Library yet.";
-                gui.centeredText(this.font, emptyMsg, cx, top + 120, 0xFFAAAAAA);
+                gui.drawCenteredString(this.font, emptyMsg, cx, top + 120, 0xFFAAAAAA);
             }
         }
 
         if (!statusMessage.isEmpty()) {
-            gui.centeredText(this.font, statusMessage, cx, top + 219, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+            gui.drawCenteredString(this.font, statusMessage, cx, top + 219, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
         }
     }
 
-    private void advanceAndRenderPreview(GuiGraphicsExtractor gui, int cx, int vy) {
+    private void advanceAndRenderPreview(GuiGraphics gui, int cx, int vy) {
         int vw = 280;
         int vh = 158;
         int vx = cx - vw / 2;
         gui.fill(vx - 1, vy - 1, vx + vw + 1, vy + vh + 1, 0xFF000000);
 
         if (reader == null) {
-            gui.centeredText(this.font, "Downloading video from Server...", cx, vy + vh / 2 - 4, 0xFFAAAAAA);
+            gui.drawCenteredString(this.font, "Downloading video from Server...", cx, vy + vh / 2 - 4, 0xFFAAAAAA);
             return;
         }
 

@@ -832,31 +832,31 @@ public final class ModNetworking {
 	// --- Registration ---
 
 	public static void initialize() {
-		PayloadTypeRegistry.serverboundPlay().register(MediaUploadChunkC2SPayload.ID, MediaUploadChunkC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(RequestMediaC2SPayload.ID, RequestMediaC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(FinalizePhotoC2SPayload.ID, FinalizePhotoC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(RenamePhotoC2SPayload.ID, RenamePhotoC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(FinalizeDiskC2SPayload.ID, FinalizeDiskC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(FinalizeVideoC2SPayload.ID, FinalizeVideoC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(MusicPlayerActionC2SPayload.ID, MusicPlayerActionC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(VideoCameraActionC2SPayload.ID, VideoCameraActionC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(PhotoCameraActionC2SPayload.ID, PhotoCameraActionC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(JukeboxActionC2SPayload.ID, JukeboxActionC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(UpdateSecurityCameraC2SPayload.ID, UpdateSecurityCameraC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(UpdateMonitorC2SPayload.ID, UpdateMonitorC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(UpdateServerC2SPayload.ID, UpdateServerC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(ServerLibraryActionC2SPayload.ID, ServerLibraryActionC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(UpdateWapC2SPayload.ID, UpdateWapC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(LinkDeviceServerC2SPayload.ID, LinkDeviceServerC2SPayload.CODEC);
-		PayloadTypeRegistry.serverboundPlay().register(StreamLiveFrameC2SPayload.ID, StreamLiveFrameC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(MediaUploadChunkC2SPayload.ID, MediaUploadChunkC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(RequestMediaC2SPayload.ID, RequestMediaC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(FinalizePhotoC2SPayload.ID, FinalizePhotoC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(RenamePhotoC2SPayload.ID, RenamePhotoC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(FinalizeDiskC2SPayload.ID, FinalizeDiskC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(FinalizeVideoC2SPayload.ID, FinalizeVideoC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(MusicPlayerActionC2SPayload.ID, MusicPlayerActionC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(VideoCameraActionC2SPayload.ID, VideoCameraActionC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(PhotoCameraActionC2SPayload.ID, PhotoCameraActionC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(JukeboxActionC2SPayload.ID, JukeboxActionC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(UpdateSecurityCameraC2SPayload.ID, UpdateSecurityCameraC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(UpdateMonitorC2SPayload.ID, UpdateMonitorC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(UpdateServerC2SPayload.ID, UpdateServerC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(ServerLibraryActionC2SPayload.ID, ServerLibraryActionC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(UpdateWapC2SPayload.ID, UpdateWapC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(LinkDeviceServerC2SPayload.ID, LinkDeviceServerC2SPayload.CODEC);
+		PayloadTypeRegistry.playC2S().register(StreamLiveFrameC2SPayload.ID, StreamLiveFrameC2SPayload.CODEC);
 
-		PayloadTypeRegistry.clientboundPlay().register(MediaDownloadChunkS2CPayload.ID, MediaDownloadChunkS2CPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(PortableAudioStateS2CPayload.ID, PortableAudioStateS2CPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(JukeboxAudioS2CPayload.ID, JukeboxAudioS2CPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(ToggleJukeboxRecordS2CPayload.ID, ToggleJukeboxRecordS2CPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(StreamLiveFrameS2CPayload.ID, StreamLiveFrameS2CPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(NetworkDirectoryS2CPayload.ID, NetworkDirectoryS2CPayload.CODEC);
-		PayloadTypeRegistry.clientboundPlay().register(ServerActionFeedbackS2CPayload.ID, ServerActionFeedbackS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(MediaDownloadChunkS2CPayload.ID, MediaDownloadChunkS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(PortableAudioStateS2CPayload.ID, PortableAudioStateS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(JukeboxAudioS2CPayload.ID, JukeboxAudioS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(ToggleJukeboxRecordS2CPayload.ID, ToggleJukeboxRecordS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(StreamLiveFrameS2CPayload.ID, StreamLiveFrameS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(NetworkDirectoryS2CPayload.ID, NetworkDirectoryS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(ServerActionFeedbackS2CPayload.ID, ServerActionFeedbackS2CPayload.CODEC);
 
 		registerServerReceivers();
 	}
@@ -1089,9 +1089,9 @@ public final class ModNetworking {
 			Inventory inv = player.getInventory();
 			int paperSlot = inv.findSlotMatchingItem(new ItemStack(ModItems.PHOTO_PAPER));
 			if (paperSlot < 0) {
-				player.sendOverlayMessage(
+				player.displayClientMessage(
 						Component.literal("You need Photo Paper to print a photograph!").withStyle(ChatFormatting.RED)
-				);
+				, true);
 				return;
 			}
 			inv.getItem(paperSlot).shrink(1);
@@ -1130,16 +1130,16 @@ public final class ModNetworking {
 				if (current.getItem() instanceof CustomMusicDiscItem) {
 					AudioDiscData old = CustomMusicDiscItem.getData(current);
 					if (old.remainingDurationMs() <= 0L) {
-						player.sendOverlayMessage(Component.literal("Custom Disk is full (20:00 limit)!").withStyle(ChatFormatting.RED));
+						player.displayClientMessage(Component.literal("Custom Disk is full (20:00 limit)!").withStyle(ChatFormatting.RED), true);
 						return;
 					}
 					current.set(ModDataComponents.AUDIO_DISC_DATA, old.withAppendedTrack(trackEntry));
 					jbe.setChanged();
 					AdvancementHelper.grant(player, "mixtape_master");
-					player.sendOverlayMessage(
+					player.displayClientMessage(
 							Component.literal("Jukebox saved track (" + payload.writtenTier().formatSpec() + ")!")
 									.withStyle(ChatFormatting.GREEN)
-					);
+					, true);
 					return;
 				}
 			}
@@ -1181,7 +1181,7 @@ public final class ModNetworking {
 			if (disc.getItem() instanceof CustomMusicDiscItem) {
 				AudioDiscData old = CustomMusicDiscItem.getData(disc);
 				if (old.remainingDurationMs() <= 0L) {
-					player.sendOverlayMessage(Component.literal("Custom Disk is full (20:00 total limit)!").withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Custom Disk is full (20:00 total limit)!").withStyle(ChatFormatting.RED), true);
 					return false;
 				}
 				disc.set(ModDataComponents.AUDIO_DISC_DATA, old.withAppendedTrack(trackEntry));
@@ -1222,7 +1222,7 @@ public final class ModNetworking {
 			if (srvEntry == null || !srvEntry.powered) {
 				String msg = "Linked Server is offline!";
 				sendActionFeedback(player, false, msg);
-				player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.RED));
+				player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.RED), true);
 				return;
 			}
 			InteractionHand hand = payload.handOrdinal() == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
@@ -1232,13 +1232,13 @@ public final class ModNetworking {
 			if (!hasAccess) {
 				String msg = "No access to " + srvEntry.name + " (connect device first)!";
 				sendActionFeedback(player, false, msg);
-				player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.RED));
+				player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.RED), true);
 				return;
 			}
 			if (srvEntry.hasPassword && !net.hasLibraryUnlocked(srvId, player.getUUID()) && !srvEntry.isOwner(player.getUUID())) {
 				String msg = "Unlock " + srvEntry.name + " Library with the Server password to save clips!";
 				sendActionFeedback(player, false, msg);
-				player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.RED));
+				player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.RED), true);
 				return;
 			}
 			var svEntry = new MediaNetworkState.ServerVideoEntry(
@@ -1255,8 +1255,8 @@ public final class ModNetworking {
 			var res = net.addVideoToServer(srvId, svEntry);
 			sendNetworkDirectoryToPlayer(player);
 			sendActionFeedback(player, res.ok(), res.message());
-			player.sendOverlayMessage(Component.literal(res.message())
-					.withStyle(res.ok() ? ChatFormatting.GREEN : ChatFormatting.RED));
+			player.displayClientMessage(Component.literal(res.message())
+					.withStyle(res.ok() ? ChatFormatting.GREEN : ChatFormatting.RED), true);
 			if (res.ok()) {
 				AdvancementHelper.grant(player, "lights_camera_action");
 			}
@@ -1270,8 +1270,8 @@ public final class ModNetworking {
 				if (drive.getItem() instanceof FlashDriveItem) {
 					FlashDriveData cur = FlashDriveItem.getData(drive);
 					if (cur.remainingDurationMs() <= 0L) {
-						player.sendOverlayMessage(Component.literal("Security Cam Flash Drive is full (20:00 limit)!")
-								.withStyle(ChatFormatting.RED));
+						player.displayClientMessage(Component.literal("Security Cam Flash Drive is full (20:00 limit)!")
+								.withStyle(ChatFormatting.RED), true);
 						return;
 					}
 					drive.set(ModDataComponents.FLASH_DRIVE_DATA, cur.withAppendedClip(entry));
@@ -1310,8 +1310,8 @@ public final class ModNetworking {
 		}
 		FlashDriveData cur = FlashDriveItem.getData(drive);
 		if (cur.remainingDurationMs() <= 0L) {
-			player.sendOverlayMessage(Component.literal("Flash Drive is full (20:00 total limit)!")
-					.withStyle(ChatFormatting.RED));
+			player.displayClientMessage(Component.literal("Flash Drive is full (20:00 total limit)!")
+					.withStyle(ChatFormatting.RED), true);
 			return false;
 		}
 		drive.set(ModDataComponents.FLASH_DRIVE_DATA, cur.withAppendedClip(entry));
@@ -1410,7 +1410,7 @@ public final class ModNetworking {
 			}
 			case MusicPlayerActionC2SPayload.ACTION_PLAYLIST_ADD_TRACK -> {
 				ItemStack disc = PortableMusicPlayerItem.getInsertedDisc(device);
-				List<PlaylistEntry> added = extractDiscPlaylistEntries(disc, true);
+				List<PlaylistEntry> added = extractDiscPlaylistEntries(player.registryAccess(), disc, true);
 				if (!added.isEmpty()) {
 					device.set(ModDataComponents.MUSIC_PLAYLIST_DATA, pl.withAddedAll(added));
 					AdvancementHelper.grant(player, "dj_playlist");
@@ -1424,10 +1424,10 @@ public final class ModNetworking {
 					existing.vanillaSoundId().ifPresent(seenVanilla::add);
 				}
 				List<PlaylistEntry> toAdd = new ArrayList<>();
-				collectUniqueEntries(PortableMusicPlayerItem.getInsertedDisc(device), seenMedia, seenVanilla, toAdd);
+				collectUniqueEntries(player.registryAccess(), PortableMusicPlayerItem.getInsertedDisc(device), seenMedia, seenVanilla, toAdd);
 				Inventory inv = player.getInventory();
 				for (int i = 0; i < inv.getContainerSize(); i++) {
-					collectUniqueEntries(inv.getItem(i), seenMedia, seenVanilla, toAdd);
+					collectUniqueEntries(player.registryAccess(), inv.getItem(i), seenMedia, seenVanilla, toAdd);
 				}
 				if (!toAdd.isEmpty()) {
 					device.set(ModDataComponents.MUSIC_PLAYLIST_DATA, pl.withAddedAll(toAdd));
@@ -1503,7 +1503,7 @@ public final class ModNetworking {
 		player.inventoryMenu.broadcastChanges();
 	}
 
-	private static List<PlaylistEntry> extractDiscPlaylistEntries(ItemStack disc, boolean activeOnly) {
+	private static List<PlaylistEntry> extractDiscPlaylistEntries(net.minecraft.core.HolderLookup.Provider registries, ItemStack disc, boolean activeOnly) {
 		if (disc.isEmpty()) return List.of();
 		if (disc.getItem() instanceof CustomMusicDiscItem) {
 			AudioDiscData d = CustomMusicDiscItem.getData(disc);
@@ -1522,7 +1522,7 @@ public final class ModNetworking {
 			}
 			return out;
 		}
-		var songOpt = JukeboxSong.fromStack(disc);
+		var songOpt = JukeboxSong.fromStack(registries, disc);
 		if (songOpt.isPresent()) {
 			var song = songOpt.get().value();
 			Identifier id = song.soundEvent().value().location();
@@ -1536,9 +1536,9 @@ public final class ModNetworking {
 	}
 
 	private static void collectUniqueEntries(
-			ItemStack disc, Set<UUID> seenMedia, Set<Identifier> seenVanilla, List<PlaylistEntry> out
+			net.minecraft.core.HolderLookup.Provider registries, ItemStack disc, Set<UUID> seenMedia, Set<Identifier> seenVanilla, List<PlaylistEntry> out
 	) {
-		for (PlaylistEntry e : extractDiscPlaylistEntries(disc, false)) {
+		for (PlaylistEntry e : extractDiscPlaylistEntries(registries, disc, false)) {
 			if (e.mediaId().isPresent() && seenMedia.add(e.mediaId().get())) {
 				out.add(e);
 			} else if (e.vanillaSoundId().isPresent() && seenVanilla.add(e.vanillaSoundId().get())) {
@@ -1583,20 +1583,20 @@ public final class ModNetworking {
 				if (!(player.level() instanceof ServerLevel sl)) return;
 				Optional<InternetQualityTier> camNet = resolveEffectiveInternetTier(player, camera);
 				if (camNet.isEmpty()) {
-					player.sendOverlayMessage(Component.literal("Video Camera needs an Internet Module to stream!")
-							.withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Video Camera needs an Internet Module to stream!")
+							.withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				MonitorBlockEntity nearest = findNearestMonitor(sl, player.blockPosition(), 10.0);
 				if (nearest == null) {
-					player.sendOverlayMessage(Component.literal("Stand near a Monitor (within 10 blocks) to link!")
-							.withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Stand near a Monitor (within 10 blocks) to link!")
+							.withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				var monCov = nearest.inspectInternetCoverage(sl);
 				if (monCov.effectiveTier() == null) {
-					player.sendOverlayMessage(Component.literal("Monitor needs an Internet Module to receive live streams!")
-							.withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Monitor needs an Internet Module to receive live streams!")
+							.withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
@@ -1606,8 +1606,8 @@ public final class ModNetworking {
 						true
 				));
 				nearest.setLinkedVideoCamera(Optional.of(link.deviceId()), player.getName().getString() + "'s Video Cam");
-				player.sendOverlayMessage(Component.literal("Video Camera linked for LIVE STREAM (" + monCov.effectiveRange() + "m)!")
-						.withStyle(ChatFormatting.GREEN));
+				player.displayClientMessage(Component.literal("Video Camera linked for LIVE STREAM (" + monCov.effectiveRange() + "m)!")
+						.withStyle(ChatFormatting.GREEN), true);
 			}
 			case VideoCameraActionC2SPayload.ACTION_UNLINK_MONITOR -> {
 				DeviceLinkData link = DeviceSlotHelper.readLinkData(camera);
@@ -1616,13 +1616,13 @@ public final class ModNetworking {
 			case VideoCameraActionC2SPayload.ACTION_TOGGLE_LIVE_STREAM -> {
 				DeviceLinkData link = DeviceSlotHelper.ensureDeviceId(camera);
 				if (link.streamMonitorPos().isEmpty()) {
-					player.sendOverlayMessage(Component.literal("Link to a nearby Monitor first!").withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Link to a nearby Monitor first!").withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				boolean next = !link.liveStreaming();
 				if (next && resolveEffectiveInternetTier(player, camera).isEmpty()) {
-					player.sendOverlayMessage(Component.literal("Video Camera needs an Internet Module to stream!")
-							.withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Video Camera needs an Internet Module to stream!")
+							.withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				camera.set(ModDataComponents.DEVICE_LINK_DATA, link.withLiveStreaming(next));
@@ -1870,8 +1870,8 @@ public final class ModNetworking {
 			case JukeboxActionC2SPayload.ACTION_TOGGLE_RECORD -> {
 				Optional<AudioQualityTier> tier = findHighestAudioModuleInInventory(player);
 				if (tier.isEmpty()) {
-					player.sendOverlayMessage(Component.literal("Carry an Audio Upgrade Module to record on a Jukebox!")
-							.withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal("Carry an Audio Upgrade Module to record on a Jukebox!")
+							.withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				ServerPlayNetworking.send(player, new ToggleJukeboxRecordS2CPayload(payload.pos(), tier));
@@ -1947,7 +1947,7 @@ public final class ModNetworking {
 							err = Component.literal("No Internet Module: wire with Redstone or insert/connect an Internet Module!")
 									.withStyle(ChatFormatting.RED);
 						}
-						player.sendOverlayMessage(err);
+						player.displayClientMessage(err, true);
 						return;
 					}
 					mbe.setLinkedCamera(payload.cameraPos(), Optional.of(camDim));
@@ -2172,7 +2172,7 @@ public final class ModNetworking {
 						mediaId = d.mediaId();
 						filter = d.audioFilter();
 					} else {
-						var songOpt = JukeboxSong.fromStack(disc);
+						var songOpt = JukeboxSong.fromStack(owner.registryAccess(), disc);
 						if (songOpt.isPresent()) {
 							vanillaSound = Optional.of(songOpt.get().value().soundEvent().value().location());
 						}
@@ -2348,7 +2348,7 @@ public final class ModNetworking {
 						String msg = "Server Network Module: " + mod.getTier().getDisplayName()
 								+ " (Max " + sbe.getEffectiveMaxDevices() + " devices)";
 						sendActionFeedback(player, true, msg);
-						player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA));
+						player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA), true);
 						return;
 					}
 				}
@@ -2367,7 +2367,7 @@ public final class ModNetworking {
 				if (netTier.isEmpty()) {
 					String err = "Insert a Server Network Module first!";
 					sendActionFeedback(player, false, err);
-					player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal(err).withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				ItemStack cur = sbe.getVideoModule();
@@ -2378,7 +2378,7 @@ public final class ModNetworking {
 						if (!netTier.get().matchesVideoTier(vm.getTier())) {
 							String err = "Video Module must match Server tier (" + netTier.get().getDisplayName() + ")!";
 							sendActionFeedback(player, false, err);
-							player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
+							player.displayClientMessage(Component.literal(err).withStyle(ChatFormatting.RED), true);
 							return;
 						}
 						ItemStack inserted = cand.split(1);
@@ -2403,7 +2403,7 @@ public final class ModNetworking {
 				if (netTier.isEmpty()) {
 					String err = "Insert a Server Network Module first!";
 					sendActionFeedback(player, false, err);
-					player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal(err).withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				ItemStack cur = sbe.getAudioModule();
@@ -2414,7 +2414,7 @@ public final class ModNetworking {
 						if (!netTier.get().matchesAudioTier(am.getTier())) {
 							String err = "Audio Module must match Server tier (" + netTier.get().getDisplayName() + ")!";
 							sendActionFeedback(player, false, err);
-							player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
+							player.displayClientMessage(Component.literal(err).withStyle(ChatFormatting.RED), true);
 							return;
 						}
 						ItemStack inserted = cand.split(1);
@@ -2513,8 +2513,8 @@ public final class ModNetworking {
 				wbe.setInsertedInternetModule(inserted);
 				player.inventoryMenu.broadcastChanges();
 				AdvancementHelper.grant(player, "mesh_network");
-				player.sendOverlayMessage(Component.literal("WAP Internet Module: " + mod.getTier().getDisplayName())
-						.withStyle(ChatFormatting.AQUA));
+				player.displayClientMessage(Component.literal("WAP Internet Module: " + mod.getTier().getDisplayName())
+						.withStyle(ChatFormatting.AQUA), true);
 				return;
 			}
 		}
@@ -2545,7 +2545,7 @@ public final class ModNetworking {
 					mbe.setLinkedServerId(Optional.empty());
 					sendNetworkDirectoryToPlayer(player);
 					sendActionFeedback(player, true, "Monitor disconnected from Server.");
-					player.sendOverlayMessage(Component.literal("Monitor disconnected from Server.").withStyle(ChatFormatting.YELLOW));
+					player.displayClientMessage(Component.literal("Monitor disconnected from Server.").withStyle(ChatFormatting.YELLOW), true);
 					return;
 				}
 				UUID srvId = payload.serverId().get();
@@ -2558,10 +2558,10 @@ public final class ModNetworking {
 					mbe.setLinkedServerId(Optional.of(srvId));
 					sendNetworkDirectoryToPlayer(player);
 					sendActionFeedback(player, true, "Monitor " + res.message());
-					player.sendOverlayMessage(Component.literal("Monitor " + res.message()).withStyle(ChatFormatting.GREEN));
+					player.displayClientMessage(Component.literal("Monitor " + res.message()).withStyle(ChatFormatting.GREEN), true);
 				} else {
 					sendActionFeedback(player, false, res.message());
-					player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED), true);
 				}
 			} else if (be instanceof SecurityCameraBlockEntity cam) {
 				if (!payload.connect() || payload.serverId().isEmpty()) {
@@ -2581,10 +2581,10 @@ public final class ModNetworking {
 					cam.setLinkedServerId(Optional.of(srvId));
 					sendNetworkDirectoryToPlayer(player);
 					sendActionFeedback(player, true, "Camera " + res.message());
-					player.sendOverlayMessage(Component.literal("Camera " + res.message()).withStyle(ChatFormatting.GREEN));
+					player.displayClientMessage(Component.literal("Camera " + res.message()).withStyle(ChatFormatting.GREEN), true);
 				} else {
 					sendActionFeedback(player, false, res.message());
-					player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+					player.displayClientMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED), true);
 				}
 			}
 			return;
@@ -2600,7 +2600,7 @@ public final class ModNetworking {
 			player.inventoryMenu.broadcastChanges();
 			sendNetworkDirectoryToPlayer(player);
 			sendActionFeedback(player, true, "Disconnected device from Server.");
-			player.sendOverlayMessage(Component.literal("Disconnected device from Server.").withStyle(ChatFormatting.YELLOW));
+			player.displayClientMessage(Component.literal("Disconnected device from Server.").withStyle(ChatFormatting.YELLOW), true);
 			return;
 		}
 		String devType = switch (stack.getItem()) {
@@ -2621,10 +2621,10 @@ public final class ModNetworking {
 			player.inventoryMenu.broadcastChanges();
 			sendNetworkDirectoryToPlayer(player);
 			sendActionFeedback(player, true, res.message());
-			player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN));
+			player.displayClientMessage(Component.literal(res.message()).withStyle(ChatFormatting.GREEN), true);
 		} else {
 			sendActionFeedback(player, false, res.message());
-			player.sendOverlayMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED));
+			player.displayClientMessage(Component.literal(res.message()).withStyle(ChatFormatting.RED), true);
 		}
 	}
 

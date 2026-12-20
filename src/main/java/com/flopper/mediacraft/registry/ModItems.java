@@ -24,7 +24,7 @@ import com.flopper.mediacraft.item.PortableMusicPlayerItem;
 import com.flopper.mediacraft.item.PrintedPhotoItem;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
-import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -117,7 +117,7 @@ public final class ModItems {
 	public static final CreativeModeTab MEDIACRAFT_TAB = Registry.register(
 			BuiltInRegistries.CREATIVE_MODE_TAB,
 			MEDIACRAFT_TAB_KEY,
-			FabricCreativeModeTab.builder()
+			FabricItemGroup.builder()
 					.title(Component.translatable("itemGroup.mediacraft"))
 					.icon(() -> new ItemStack(VIDEO_CAMERA))
 					.displayItems((params, output) -> {

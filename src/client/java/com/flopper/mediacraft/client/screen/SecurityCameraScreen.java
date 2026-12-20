@@ -7,7 +7,7 @@ import com.flopper.mediacraft.core.SecurityCameraHelper;
 import com.flopper.mediacraft.item.FlashDriveItem;
 import com.flopper.mediacraft.network.ModNetworking.UpdateSecurityCameraC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -339,18 +339,18 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(10, this.height / 2 - 125);
 		gui.fill(cx - 190, top - 8, cx + 190, top + 228, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		SecurityCameraBlockEntity cam = getCamera();
 		ItemStack drive = cam != null ? cam.getInsertedFlashDrive() : ItemStack.EMPTY;
 		String driveInfo = drive.isEmpty() ? "No Drive" : "Drive Installed";
 		String mfr = cam != null ? (" [MFR:" + cam.getManufacturerId() + "]") : "";
 		boolean is360 = cam != null && cam.isPanoramic();
-		gui.centeredText(this.font,
+		gui.drawCenteredString(this.font,
 				(is360 ? "360° Panorama Camera (" : "Security Camera (") + driveInfo + ")" + mfr,
 				cx, top - 1, 0xFFFFFFFF);
 
@@ -363,10 +363,10 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 		if (tex != null) {
 			gui.blit(RenderPipelines.GUI_TEXTURED, tex, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
 		} else {
-			gui.centeredText(this.font, "CAMERA OFF", cx, vy + vh / 2 - 4, 0xFFFF5555);
+			gui.drawCenteredString(this.font, "CAMERA OFF", cx, vy + vh / 2 - 4, 0xFFFF5555);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 218, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 218, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

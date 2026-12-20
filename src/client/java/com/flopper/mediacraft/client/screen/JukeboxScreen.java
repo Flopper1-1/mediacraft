@@ -7,7 +7,7 @@ import com.flopper.mediacraft.core.ModDataComponents.AudioDiscData;
 import com.flopper.mediacraft.item.CustomMusicDiscItem;
 import com.flopper.mediacraft.network.ModNetworking.JukeboxActionC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -113,13 +113,13 @@ public class JukeboxScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(20, this.height / 2 - 80);
 		gui.fill(cx - 140, top - 10, cx + 140, top + 170, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
-		gui.centeredText(this.font, "Jukebox Controls", cx, top - 2, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, "Jukebox Controls", cx, top - 2, 0xFFFFFFFF);
 		JukeboxBlockEntity jbe = getJukebox();
 		if (jbe != null && !jbe.getTheItem().isEmpty()) {
 			ItemStack disc = jbe.getTheItem();
@@ -130,13 +130,13 @@ public class JukeboxScreen extends Screen {
 						+ " [" + data.trackCount() + "t | "
 						+ MediaCraftClientHooks.get().formatDuration(data.totalDurationMs()) + "/20:00]";
 			}
-			gui.centeredText(this.font, label, cx, top + 20, 0xFFFFDD66);
+			gui.drawCenteredString(this.font, label, cx, top + 20, 0xFFFFDD66);
 		} else {
-			gui.centeredText(this.font, "Empty Jukebox", cx, top + 20, 0xFFAAAAAA);
+			gui.drawCenteredString(this.font, "Empty Jukebox", cx, top + 20, 0xFFAAAAAA);
 		}
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 154, 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 154, 0xFFAAFFAA);
 		}
 	}
 

@@ -9,7 +9,7 @@ import com.flopper.mediacraft.item.AudioUpgradeModuleItem;
 import com.flopper.mediacraft.item.HardDriveModuleItem;
 import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.item.VideoUpgradeModuleItem;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -259,24 +259,24 @@ public class ModulePickerScreen extends Screen implements LiveRefreshableScreen 
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 202, top - 8, cx + 202, top + 226, 0xEE12151C);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
-		gui.centeredText(this.font, "Module Picker - " + deviceTitle + " (" + kind.title + ")", cx, top + 2, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, "Module Picker - " + deviceTitle + " (" + kind.title + ")", cx, top + 2, 0xFFFFFFFF);
 		ItemStack cur = currentStackSupplier.get();
 		String installedStr = "Local Slot: " + ((cur != null && !cur.isEmpty()) ? cur.getHoverName().getString() : "Empty");
-		gui.centeredText(this.font, installedStr, cx, top + 16, 0xFFFFDD66);
+		gui.drawCenteredString(this.font, installedStr, cx, top + 16, 0xFFFFDD66);
 		String eff = effectiveSummarySupplier.get();
-		gui.centeredText(this.font, eff, cx, top + 29, 0xFF66EEFF);
+		gui.drawCenteredString(this.font, eff, cx, top + 29, 0xFF66EEFF);
 
 		if (collectChoices().isEmpty()) {
-			gui.centeredText(this.font, "No " + kind.title + "s found in your inventory.", cx, top + 112, 0xFFAAAAAA);
+			gui.drawCenteredString(this.font, "No " + kind.title + "s found in your inventory.", cx, top + 112, 0xFFAAAAAA);
 		}
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 210, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 210, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

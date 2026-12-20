@@ -107,10 +107,10 @@ public final class SecurityCameraRecorder {
 		if (remainingMs <= 0L) {
 			Minecraft mc = Minecraft.getInstance();
 			if (mc.player != null) {
-				mc.player.sendOverlayMessage(
+				mc.player.displayClientMessage(
 						Component.literal("Security Camera Flash Drive is full (20:00 total)!")
 								.withStyle(ChatFormatting.RED)
-				);
+				, true);
 			}
 			return;
 		}
@@ -163,10 +163,10 @@ public final class SecurityCameraRecorder {
 						ClientPlayNetworking.send(pkt);
 					}
 					if (mc.player != null) {
-						mc.player.sendOverlayMessage(
+						mc.player.displayClientMessage(
 								Component.literal("Saved 144p CCTV Clip from " + s.camName + " to Flash Drive!")
 										.withStyle(ChatFormatting.GREEN)
-						);
+						, true);
 					}
 				});
 			} catch (Exception e) {

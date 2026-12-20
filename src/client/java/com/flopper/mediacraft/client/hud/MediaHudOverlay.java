@@ -14,7 +14,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Optional;
@@ -25,7 +25,7 @@ import java.util.Optional;
  */
 public class MediaHudOverlay implements HudElement {
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, DeltaTracker deltaTracker) {
+	public void render(GuiGraphics gui, DeltaTracker deltaTracker) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || mc.screen != null) {
 			return;
@@ -51,7 +51,7 @@ public class MediaHudOverlay implements HudElement {
 					+ " | SVC: " + (audioMixer.isVoiceChatActive() ? "ON" : "OFF")
 					+ modeTag;
 			gui.fill(8, 8, Math.min(w - 8, 22 + font.width(recText)), 24, 0xAA000000);
-			gui.text(font, recText, 14, 12, videoCap.isLastFrameDark() ? 0xFFFFAA33 : (blink ? 0xFFFF5555 : 0xFFFFFFFF));
+			gui.drawString(font, recText, 14, 12, videoCap.isLastFrameDark() ? 0xFFFFAA33 : (blink ? 0xFFFF5555 : 0xFFFFFFFF));
 			drawCornerBrackets(gui, w, h, videoCap.isLastFrameDark() ? 0xAAFFAA33 : 0xAAFF4444);
 			return;
 		}
@@ -63,7 +63,7 @@ public class MediaHudOverlay implements HudElement {
 					+ MediaCraftClientHooks.get().formatDuration(elapsed) + " / 20:00"
 					+ " | SVC: " + (audioMixer.isVoiceChatActive() ? "ON" : "OFF");
 			gui.fill(8, 8, Math.min(w - 8, 22 + font.width(recText)), 24, 0xAA000000);
-			gui.text(font, recText, 14, 12, 0xFFFF6666);
+			gui.drawString(font, recText, 14, 12, 0xFFFF6666);
 		}
 
 		ItemStack held = mc.player.getMainHandItem();
@@ -80,7 +80,7 @@ public class MediaHudOverlay implements HudElement {
 					+ ")" + via + " [Modules: Shift+RMB] | Shaders: ON"
 					: "PHOTO CAMERA | NO VIDEO MODULE (Shift+Right-Click to insert or link Server)";
 			gui.fill(w / 2 - font.width(info) / 2 - 6, h - 52, w / 2 + font.width(info) / 2 + 6, h - 38, 0x88000000);
-			gui.centeredText(font, info, w / 2, h - 49, vt.isPresent() ? 0xFFAAFFAA : 0xFFFF6666);
+			gui.drawCenteredString(font, info, w / 2, h - 49, vt.isPresent() ? 0xFFAAFFAA : 0xFFFF6666);
 		} else if (held.getItem() instanceof VideoCameraItem) {
 			Optional<VideoQualityTier> vt = VideoCameraItem.getVideoTier(held);
 			Optional<AudioQualityTier> at = VideoCameraItem.getAudioTier(held);
@@ -96,11 +96,11 @@ public class MediaHudOverlay implements HudElement {
 					+ liveTag + " | P:Photo V:Rec"
 					: "VIDEO CAM | NO VIDEO MODULE (Right-Click to insert or Link Server)" + liveTag;
 			gui.fill(w / 2 - font.width(info) / 2 - 6, h - 52, w / 2 + font.width(info) / 2 + 6, h - 38, 0x88000000);
-			gui.centeredText(font, info, w / 2, h - 49, liveOn ? 0xFF66FF88 : (vt.isPresent() ? 0xFF88FFFF : 0xFFFF6666));
+			gui.drawCenteredString(font, info, w / 2, h - 49, liveOn ? 0xFF66FF88 : (vt.isPresent() ? 0xFF88FFFF : 0xFFFF6666));
 		}
 	}
 
-	private static void drawCornerBrackets(GuiGraphicsExtractor gui, int w, int h, int color) {
+	private static void drawCornerBrackets(GuiGraphics gui, int w, int h, int color) {
 		int pad = 20;
 		int len = 18;
 		int t = 2;

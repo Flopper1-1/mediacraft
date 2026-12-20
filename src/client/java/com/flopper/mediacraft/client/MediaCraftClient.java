@@ -50,7 +50,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -108,14 +108,14 @@ public class MediaCraftClient implements ClientModInitializer {
 			}
 		});
 
-		recordToggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+		recordToggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.mediacraft.record_toggle",
 				InputConstants.Type.KEYSYM,
 				InputConstants.KEY_V,
 				KEY_CATEGORY
 		));
 
-		snapPhotoKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+		snapPhotoKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.mediacraft.snap_photo",
 				InputConstants.Type.KEYSYM,
 				InputConstants.KEY_P,
@@ -158,8 +158,8 @@ public class MediaCraftClient implements ClientModInitializer {
 					if (held.getItem() instanceof PhotoCameraItem) {
 						Optional<VideoQualityTier> vt = PhotoCameraItem.getVideoTier(held);
 						if (vt.isEmpty()) {
-							client.player.sendOverlayMessage(Component.literal("Insert a Video Upgrade Module first!")
-									.withStyle(ChatFormatting.RED));
+							client.player.displayClientMessage(Component.literal("Insert a Video Upgrade Module first!")
+									.withStyle(ChatFormatting.RED), true);
 						} else {
 							MediaCraftClientHooks.get().triggerPhotoCapture(hand, vt.get(),
 									PhotoCameraItem.getData(held).optMaxHeight());
@@ -167,8 +167,8 @@ public class MediaCraftClient implements ClientModInitializer {
 					} else if (held.getItem() instanceof VideoCameraItem) {
 						Optional<VideoQualityTier> vt = VideoCameraItem.getVideoTier(held);
 						if (vt.isEmpty()) {
-							client.player.sendOverlayMessage(Component.literal("Insert a Video Upgrade Module first!")
-									.withStyle(ChatFormatting.RED));
+							client.player.displayClientMessage(Component.literal("Insert a Video Upgrade Module first!")
+									.withStyle(ChatFormatting.RED), true);
 						} else {
 							MediaCraftClientHooks.get().triggerPhotoCapture(hand, vt.get(),
 									VideoCameraItem.getData(held).optMaxHeight());
@@ -338,34 +338,34 @@ public class MediaCraftClient implements ClientModInitializer {
 					String err = link.linkedServerId().isPresent()
 							? "Cannot record via Server: " + ClientNetworkDirectory.resolveForHeldItem(cam).reason()
 							: "Insert a Video Upgrade Module or connect to a Server with a Video Module!";
-					mc.player.sendOverlayMessage(Component.literal(err).withStyle(ChatFormatting.RED));
+					mc.player.displayClientMessage(Component.literal(err).withStyle(ChatFormatting.RED), true);
 					return;
 				}
 				long remainingMs;
 				Optional<UUID> targetServerId = Optional.empty();
 				if (link.useServerStorage()) {
 					if (link.linkedServerId().isEmpty()) {
-						mc.player.sendOverlayMessage(Component.literal("Link a Server to record to Server Storage!")
-								.withStyle(ChatFormatting.RED));
+						mc.player.displayClientMessage(Component.literal("Link a Server to record to Server Storage!")
+								.withStyle(ChatFormatting.RED), true);
 						return;
 					}
 					var resolved = ClientNetworkDirectory.resolveForHeldItem(cam);
 					var srvEntry = ClientNetworkDirectory.getServer(link.linkedServerId().get());
 					if (!resolved.connected() || srvEntry == null) {
-						mc.player.sendOverlayMessage(Component.literal("Server unreachable: " + resolved.reason())
-								.withStyle(ChatFormatting.RED));
+						mc.player.displayClientMessage(Component.literal("Server unreachable: " + resolved.reason())
+								.withStyle(ChatFormatting.RED), true);
 						return;
 					}
 					if (srvEntry.hardDriveTier() == null) {
-						mc.player.sendOverlayMessage(Component.literal("Connected Server has no Hard Drive Module!")
-								.withStyle(ChatFormatting.RED));
+						mc.player.displayClientMessage(Component.literal("Connected Server has no Hard Drive Module!")
+								.withStyle(ChatFormatting.RED), true);
 						return;
 					}
 					long srvMax = srvEntry.maxStorageDurationMs();
 					long srvRemaining = srvEntry.remainingStorageDurationMs();
 					if (srvRemaining <= 0L && !srvEntry.autoDeleteOldest) {
-						mc.player.sendOverlayMessage(Component.literal("Server Hard Drive is full (Auto-Delete OFF)!")
-								.withStyle(ChatFormatting.RED));
+						mc.player.displayClientMessage(Component.literal("Server Hard Drive is full (Auto-Delete OFF)!")
+								.withStyle(ChatFormatting.RED), true);
 						return;
 					}
 					remainingMs = srvEntry.autoDeleteOldest ? Math.min(McavAsyncWriter.MAX_VIDEO_DURATION_MS, Math.max(1000L, srvMax)) : srvRemaining;
@@ -373,18 +373,18 @@ public class MediaCraftClient implements ClientModInitializer {
 				} else {
 					ItemStack drive = VideoCameraItem.getFlashDrive(cam);
 					if (drive.isEmpty()) {
-						mc.player.sendOverlayMessage(
+						mc.player.displayClientMessage(
 								Component.literal("Insert a Flash Drive or switch to Server Storage!")
 										.withStyle(ChatFormatting.RED)
-						);
+						, true);
 						return;
 					}
 					remainingMs = FlashDriveItem.getData(drive).remainingDurationMs();
 					if (remainingMs <= 0L) {
-						mc.player.sendOverlayMessage(
+						mc.player.displayClientMessage(
 								Component.literal("Inserted Flash Drive is full (20:00 total limit)!")
 										.withStyle(ChatFormatting.RED)
-						);
+						, true);
 						return;
 					}
 				}
@@ -532,8 +532,8 @@ public class MediaCraftClient implements ClientModInitializer {
 
 		if (tierOpt.isEmpty()) {
 			if (mc.player != null) {
-				mc.player.sendOverlayMessage(Component.literal("Carry an Audio Upgrade Module to record on a Jukebox!")
-						.withStyle(ChatFormatting.RED));
+				mc.player.displayClientMessage(Component.literal("Carry an Audio Upgrade Module to record on a Jukebox!")
+						.withStyle(ChatFormatting.RED), true);
 			}
 			return;
 		}
@@ -544,8 +544,8 @@ public class MediaCraftClient implements ClientModInitializer {
 		}
 		if (remainingMs <= 0L) {
 			if (mc.player != null) {
-				mc.player.sendOverlayMessage(Component.literal("Custom Disk in Jukebox is full (20:00 total)!")
-						.withStyle(ChatFormatting.RED));
+				mc.player.displayClientMessage(Component.literal("Custom Disk in Jukebox is full (20:00 total)!")
+						.withStyle(ChatFormatting.RED), true);
 			}
 			return;
 		}
@@ -566,10 +566,10 @@ public class MediaCraftClient implements ClientModInitializer {
 					));
 				});
 		if (mc.player != null) {
-			mc.player.sendOverlayMessage(
+			mc.player.displayClientMessage(
 					Component.literal("Jukebox Recording Started (" + tier.formatSpec() + ")")
 							.withStyle(ChatFormatting.RED)
-			);
+			, true);
 		}
 	}
 }

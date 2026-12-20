@@ -150,8 +150,8 @@ public final class ShaderFramebufferCapture {
 		boolean screenshotTaken = false;
 		try {
 			gr.setRenderBlockOutline(false);
-			gr.update(dt, true);
-			gr.extract(dt, true);
+			// 1.21.11 has no gr.update
+			// 1.21.11 has no gr.extract
 			if (gr instanceof GameRendererCaptureHelper helper) {
 				helper.mediacraft$prepareOffscreenLevelRender(dt);
 			}
@@ -191,7 +191,7 @@ public final class ShaderFramebufferCapture {
 			mc.options.setCameraType(savedType);
 			firstPersonCapturing = false;
 			gr.setRenderBlockOutline(true);
-			gr.update(dt, true);
+			// 1.21.11 has no gr.update
 		}
 	}
 
@@ -350,11 +350,11 @@ public final class ShaderFramebufferCapture {
 			Minecraft mc = Minecraft.getInstance();
 			if (mc.player != null) {
 				String audioInfo = aTier != null ? aTier.formatSpec() : "SILENT (No Audio Module)";
-				mc.player.sendOverlayMessage(
+				mc.player.displayClientMessage(
 						Component.literal("REC STARTED (20:00 max): " + writer.getTargetWidth() + "x"
 								+ writer.getTargetHeight() + " | Audio: " + audioInfo)
 								.withStyle(ChatFormatting.RED)
-				);
+				, true);
 			}
 		} catch (Exception e) {
 			MediaCraftMod.LOGGER.error("Failed starting video capture", e);
@@ -406,11 +406,11 @@ public final class ShaderFramebufferCapture {
 					ClientPlayNetworking.send(finalizePkt);
 					if (mc.player != null) {
 						String dest = serverTarget.isPresent() ? "Server Storage" : "Flash Drive";
-						mc.player.sendOverlayMessage(
+						mc.player.displayClientMessage(
 								Component.literal("Saved Video (" + vTier.formatSpec() + ", "
 										+ String.format("%.1f", durationMs / 1000.0) + "s) to " + dest + "!")
 										.withStyle(ChatFormatting.GREEN)
-						);
+						, true);
 					}
 				});
 			} catch (Exception e) {
@@ -566,9 +566,9 @@ public final class ShaderFramebufferCapture {
 					));
 					if (mc.player != null) {
 						mc.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.9f, 1.8f);
-						mc.player.sendOverlayMessage(
+						mc.player.displayClientMessage(
 								Component.literal("Printed " + req.label() + " Photo!").withStyle(ChatFormatting.GREEN)
-						);
+						, true);
 					}
 				});
 			} catch (Exception e) {

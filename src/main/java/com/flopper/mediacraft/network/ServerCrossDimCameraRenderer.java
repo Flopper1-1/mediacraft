@@ -165,7 +165,7 @@ public final class ServerCrossDimCameraRenderer {
 		String dim = level.dimension().identifier().toString();
 		boolean nether = dim.contains("nether");
 		boolean end = dim.contains("the_end");
-		long dayTime = level.getDefaultClockTime() % 24000L;
+		long dayTime = level.getDayTime() % 24000L;
 		float sunFactor = nether ? 0.55f : (end ? 0.35f
 				: (dayTime < 12000L ? 1.0f : (dayTime < 13500L ? 0.45f : (dayTime > 22500L ? 0.55f : 0.16f))));
 
@@ -243,7 +243,7 @@ public final class ServerCrossDimCameraRenderer {
 		String dim = level.dimension().identifier().toString();
 		boolean nether = dim.contains("nether");
 		boolean end = dim.contains("the_end");
-		long dayTime = level.getDefaultClockTime() % 24000L;
+		long dayTime = level.getDayTime() % 24000L;
 		float sunFactor = nether ? 0.55f : (end ? 0.35f
 				: (dayTime < 12000L ? 1.0f : (dayTime < 13500L ? 0.45f : (dayTime > 22500L ? 0.55f : 0.16f))));
 

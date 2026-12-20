@@ -91,10 +91,10 @@ public class PhotoCameraItem extends Item {
 		if (level.isClientSide()) {
 			Optional<VideoQualityTier> tier = getVideoTier(stack);
 			if (tier.isEmpty()) {
-				player.sendOverlayMessage(
+				player.displayClientMessage(
 						Component.literal("Insert a Video Module or connect to a Server! (Shift+Right-Click)")
 								.withStyle(ChatFormatting.RED)
-				);
+				, true);
 				return InteractionResult.SUCCESS;
 			}
 			PhotoCameraData data = getData(stack);

@@ -4,7 +4,7 @@ import com.flopper.mediacraft.client.media.ClientMediaCache;
 import com.flopper.mediacraft.core.ModDataComponents.PrintedPhotoData;
 import com.flopper.mediacraft.network.ModNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -49,12 +49,12 @@ public class PhotoViewerScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		gui.fill(0, 0, this.width, this.height, 0xCC0D0E12);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
 		String header = data.title() + " (" + data.width() + "x" + data.height() + ") — by " + data.author();
-		gui.centeredText(this.font, header, this.width / 2, 14, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, header, this.width / 2, 14, 0xFFFFFFFF);
 
 		int maxW = Math.max(120, this.width - 60);
 		int maxH = Math.max(80, this.height - 86);
@@ -74,7 +74,7 @@ public class PhotoViewerScreen extends Screen {
 			gui.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0.0F, 0.0F, drawW, drawH, drawW, drawH);
 		} else {
 			gui.fill(x, y, x + drawW, y + drawH, 0xFF1A1D24);
-			gui.centeredText(this.font, "Downloading photo...", this.width / 2, y + drawH / 2 - 4, 0xFFAAAAAA);
+			gui.drawCenteredString(this.font, "Downloading photo...", this.width / 2, y + drawH / 2 - 4, 0xFFAAAAAA);
 		}
 	}
 

@@ -4,7 +4,7 @@ import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
 import com.flopper.mediacraft.network.MediaNetworkState.ServerEntry;
 import com.flopper.mediacraft.network.ModNetworking.LinkDeviceServerC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -203,13 +203,13 @@ public class ServerPickerScreen extends Screen implements LiveRefreshableScreen 
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 202, top - 8, cx + 202, top + 224, 0xEE12151C);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.render(gui, mouseX, mouseY, partialTick);
 
-		gui.centeredText(this.font, "Server Picker - " + deviceTitle, cx, top + 2, 0xFFFFFFFF);
+		gui.drawCenteredString(this.font, "Server Picker - " + deviceTitle, cx, top + 2, 0xFFFFFFFF);
 
 		Optional<UUID> linked = currentServerSupplier.get();
 		UUID devId = deviceIdSupplier.get();
@@ -217,16 +217,16 @@ public class ServerPickerScreen extends Screen implements LiveRefreshableScreen 
 		String dimId = ServerLinkUiHelper.currentDimId();
 		String live = ServerLinkUiHelper.describeLiveStatus(linked, devId, originPos, dimId);
 		int liveColor = live.startsWith("Connected") ? 0xFF66FF88 : (linked.isPresent() ? 0xFFFF7766 : 0xFFCCCCCC);
-		gui.centeredText(this.font, live, cx, top + 18, liveColor);
+		gui.drawCenteredString(this.font, live, cx, top + 18, liveColor);
 
-		gui.text(this.font, "Available Servers (" + ClientNetworkDirectory.getServers().size() + "):", cx - 190, top + 36, 0xFFFFDD88);
+		gui.drawString(this.font, "Available Servers (" + ClientNetworkDirectory.getServers().size() + "):", cx - 190, top + 36, 0xFFFFDD88);
 
 		if (ClientNetworkDirectory.getServers().isEmpty()) {
-			gui.centeredText(this.font, "No MediaCraft Servers registered in this world.", cx, top + 90, 0xFFAAAAAA);
+			gui.drawCenteredString(this.font, "No MediaCraft Servers registered in this world.", cx, top + 90, 0xFFAAAAAA);
 		}
 
 		if (!statusMessage.isEmpty()) {
-			gui.centeredText(this.font, statusMessage, cx, top + 206, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			gui.drawCenteredString(this.font, statusMessage, cx, top + 206, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
 		}
 	}
 

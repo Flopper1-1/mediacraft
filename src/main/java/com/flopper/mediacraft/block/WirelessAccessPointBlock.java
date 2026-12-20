@@ -135,8 +135,8 @@ public class WirelessAccessPointBlock extends BaseEntityBlock {
 					level.addFreshEntity(new ItemEntity(level, player.getX(), player.getY() + 0.5, player.getZ(), cur));
 				}
 				wbe.setInsertedInternetModule(inserted);
-				sp.sendOverlayMessage(Component.literal("WAP Internet Module: " + mod.getTier().getDisplayName()
-						+ " (" + mod.getTier().formatSpec() + ")").withStyle(ChatFormatting.AQUA));
+				sp.displayClientMessage(Component.literal("WAP Internet Module: " + mod.getTier().getDisplayName()
+						+ " (" + mod.getTier().formatSpec() + ")").withStyle(ChatFormatting.AQUA), true);
 				AdvancementHelper.grant(sp, "mesh_network");
 			}
 			return InteractionResult.SUCCESS;
