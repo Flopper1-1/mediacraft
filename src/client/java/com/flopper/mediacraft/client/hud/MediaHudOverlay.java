@@ -11,7 +11,6 @@ import com.flopper.mediacraft.item.DeviceSlotHelper;
 import com.flopper.mediacraft.item.PhotoCameraItem;
 import com.flopper.mediacraft.item.VideoCameraItem;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -25,7 +24,7 @@ import java.util.Optional;
  */
 public class MediaHudOverlay implements HudElement {
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, DeltaTracker deltaTracker) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || mc.gui.screen() != null) {
 			return;

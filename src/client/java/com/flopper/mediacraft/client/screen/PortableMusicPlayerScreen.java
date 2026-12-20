@@ -584,11 +584,11 @@ public class PortableMusicPlayerScreen extends Screen implements LiveRefreshable
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		int cx = this.width / 2;
 		int top = Math.max(10, this.height / 2 - 125);
 		gui.fill(cx - 200, top - 8, cx + 200, top + 225, 0xEE181A22);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		if (playlistTab) {
 			MusicPlaylistData pl = PortableMusicPlayerItem.getPlaylist(getDevice());

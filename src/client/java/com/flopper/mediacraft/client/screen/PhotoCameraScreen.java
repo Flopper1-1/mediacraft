@@ -158,11 +158,11 @@ public class PhotoCameraScreen extends Screen implements LiveRefreshableScreen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		int cx = this.width / 2;
 		int top = Math.max(20, this.height / 2 - 80);
 		gui.fill(cx - 140, top - 10, cx + 140, top + 162, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		String mfr = DeviceSlotHelper.readLinkData(getCamera()).safeManufacturerId();
 		String header = "Photo Camera" + (!mfr.isEmpty() ? (" [MFR:" + mfr + "]") : "");

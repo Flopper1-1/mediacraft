@@ -12,8 +12,8 @@ import com.flopper.mediacraft.media.VideoFilterProcessor;
 import com.flopper.mediacraft.network.ModNetworking.UpdateMonitorC2SPayload;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import com.flopper.mediacraft.client.render.DynamicTexture26;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
@@ -35,7 +35,7 @@ public final class MonitorVideoPlaybackManager {
 		final BlockPos pos;
 		UUID mediaId;
 		McavContainer.McavReader reader;
-		DynamicTexture texture;
+		DynamicTexture26 texture;
 		Identifier textureId;
 		long posMs = 0L;
 		long lastNanos = System.nanoTime();
@@ -184,8 +184,8 @@ public final class MonitorVideoPlaybackManager {
 			if (s.texture == null || s.texture.getPixels() == null
 					|| s.texture.getPixels().getWidth() != frame.width()
 					|| s.texture.getPixels().getHeight() != frame.height()) {
-				if (s.textureId != null) {
-					Minecraft.getInstance().getTextureManager().release(s.textureId);
+				if (s.texture != null) {
+					s.texture.close();
 				}
 				NativeImage img = new NativeImage(frame.width(), frame.height(), false);
 				for (int y = 0; y < frame.height(); y++) {
@@ -195,8 +195,7 @@ public final class MonitorVideoPlaybackManager {
 					}
 				}
 				s.textureId = MediaCraftMod.id("dynamic/mon_" + s.pos.getX() + "_" + s.pos.getY() + "_" + s.pos.getZ());
-				s.texture = new DynamicTexture(() -> "mediacraft_mon_" + s.pos.toShortString(), img);
-				Minecraft.getInstance().getTextureManager().register(s.textureId, s.texture);
+				s.texture = new DynamicTexture26(s.textureId, () -> "mediacraft_mon_" + s.pos.toShortString(), img);
 			} else {
 				NativeImage img = s.texture.getPixels();
 				for (int y = 0; y < frame.height(); y++) {
@@ -221,8 +220,8 @@ public final class MonitorVideoPlaybackManager {
 				} catch (Exception ignored) {
 				}
 			}
-			if (s.textureId != null) {
-				Minecraft.getInstance().getTextureManager().release(s.textureId);
+			if (s.texture != null) {
+				s.texture.close();
 			}
 		}
 	}

@@ -6,7 +6,8 @@ import com.flopper.mediacraft.network.ModNetworking;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
 import java.io.ByteArrayOutputStream;
@@ -35,6 +36,7 @@ public final class ClientMediaCache {
 	private static final Map<UUID, DownloadAccumulator> DOWNLOADS = new ConcurrentHashMap<>();
 	private static final Map<UUID, Long> LAST_REQUEST_MS = new ConcurrentHashMap<>();
 	private static final Map<UUID, Identifier> PHOTO_TEXTURES = new ConcurrentHashMap<>();
+	private static final Map<UUID, TextureResources> PHOTO_RESOURCES = new ConcurrentHashMap<>();
 	private static final List<MediaReadyListener> READY_LISTENERS = new CopyOnWriteArrayList<>();
 
 	private static final class DownloadAccumulator {
@@ -166,11 +168,12 @@ public final class ClientMediaCache {
 			requestIfMissing(MediaStorageManager.TYPE_PHOTO, mediaId);
 			return null;
 		}
-		try (var in = Files.newInputStream(local)) {
-			NativeImage img = NativeImage.read(in);
+		try (var in = Files.newInputStream(local);
+			 NativeImage img = NativeImage.read(in)) {
 			Identifier texId = MediaCraftMod.id("dynamic/photo/" + mediaId);
-			DynamicTexture dyn = new DynamicTexture(() -> "mediacraft_photo_" + mediaId, img);
-			Minecraft.getInstance().getTextureManager().register(texId, dyn);
+			TextureResources res = TextureResources.from2dImage(() -> "mediacraft_photo_" + mediaId, img);
+			Minecraft.getInstance().getTextureManager().registerProvider(texId, new ExternalTextureProvider(res));
+			PHOTO_RESOURCES.put(mediaId, res);
 			PHOTO_TEXTURES.put(mediaId, texId);
 			return texId;
 		} catch (Exception e) {
@@ -184,6 +187,10 @@ public final class ClientMediaCache {
 		for (Identifier id : PHOTO_TEXTURES.values()) {
 			mc.getTextureManager().release(id);
 		}
+		for (TextureResources res : PHOTO_RESOURCES.values()) {
+			res.close();
+		}
+		PHOTO_RESOURCES.clear();
 		PHOTO_TEXTURES.clear();
 		LAST_REQUEST_MS.clear();
 		DOWNLOADS.clear();

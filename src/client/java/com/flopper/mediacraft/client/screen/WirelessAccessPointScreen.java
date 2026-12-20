@@ -94,11 +94,11 @@ public class WirelessAccessPointScreen extends Screen implements LiveRefreshable
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		int cx = this.width / 2;
 		int top = Math.max(20, this.height / 2 - 75);
 		gui.fill(cx - 150, top - 10, cx + 150, top + 136, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		gui.centeredText(this.font, "Wireless Access Point (WAP)", cx, top - 2, 0xFFFFFFFF);
 		WirelessAccessPointBlockEntity wbe = getWap();

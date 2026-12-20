@@ -593,7 +593,7 @@ public final class PlaytestHttpServer {
 			}
 			if (target == null) {
 				for (PlaytestUiAuditor.WidgetRecord wr : widgets) {
-					if (wr.widget() instanceof EditBox eb && eb.visible) {
+					if (wr.widget() instanceof EditBox eb && eb.isVisible()) {
 						target = eb;
 						break;
 					}

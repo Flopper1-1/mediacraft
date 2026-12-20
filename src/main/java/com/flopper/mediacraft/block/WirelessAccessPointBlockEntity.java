@@ -5,7 +5,7 @@ import com.flopper.mediacraft.item.InternetUpgradeModuleItem;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -101,7 +101,7 @@ public class WirelessAccessPointBlockEntity extends BlockEntity {
 	}
 
 	@Override
-	public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+	public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
 		return saveWithoutMetadata(registries);
 	}
 

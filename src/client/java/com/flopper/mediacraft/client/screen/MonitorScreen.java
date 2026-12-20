@@ -15,7 +15,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -374,7 +374,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		MonitorBlockEntity mbe = getMonitor();
 		Identifier feedTex = null;
 		String noSignalMsg = "NO SIGNAL - Link Camera or Play Drive";
@@ -415,19 +415,19 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 		if (fullscreenLive) {
 			gui.fill(0, 0, this.width, this.height, 0xFF000000);
 			if (feedTex != null) {
-				gui.blit(RenderPipelines.GUI_TEXTURED, feedTex, 10, 10, 0.0F, 0.0F,
+				gui.blit(GuiPipeline.TEXTURED, feedTex, 10, 10, 0.0F, 0.0F,
 						this.width - 20, this.height - 20, this.width - 20, this.height - 20);
 			} else {
 				gui.centeredText(this.font, noSignalMsg, this.width / 2, this.height / 2, 0xFFFF5555);
 			}
-			super.extractRenderState(gui, mouseX, mouseY, partialTick);
+			super.extractRenderState(gui);
 			return;
 		}
 
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 202, top - 10, cx + 202, top + 242, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		String sizeLabel = mbe != null
 				? mbe.getMonitorName() + " (" + mbe.getScreenWidth() + "x" + mbe.getScreenHeight() + ") [MFR:" + mbe.getManufacturerId() + "]"
@@ -440,7 +440,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 		int vy = top + 10;
 		gui.fill(vx - 1, vy - 1, vx + vw + 1, vy + vh + 1, 0xFF000000);
 		if (feedTex != null) {
-			gui.blit(RenderPipelines.GUI_TEXTURED, feedTex, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
+			gui.blit(GuiPipeline.TEXTURED, feedTex, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
 		} else {
 			gui.centeredText(this.font, noSignalMsg, cx, vy + vh / 2 - 4, 0xFFAAAAAA);
 		}

@@ -8,7 +8,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
@@ -49,9 +49,9 @@ public class PhotoViewerScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		gui.fill(0, 0, this.width, this.height, 0xCC0D0E12);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		String header = data.title() + " (" + data.width() + "x" + data.height() + ") — by " + data.author();
 		gui.centeredText(this.font, header, this.width / 2, 14, 0xFFFFFFFF);
@@ -71,7 +71,7 @@ public class PhotoViewerScreen extends Screen {
 		gui.fill(x - 4, y - 4, x + drawW + 4, y + drawH + 4, 0xFFEEE8D5);
 		Identifier tex = ClientMediaCache.getOrRequestPhotoTexture(data.mediaId());
 		if (tex != null) {
-			gui.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0.0F, 0.0F, drawW, drawH, drawW, drawH);
+			gui.blit(GuiPipeline.TEXTURED, tex, x, y, 0.0F, 0.0F, drawW, drawH, drawW, drawH);
 		} else {
 			gui.fill(x, y, x + drawW, y + drawH, 0xFF1A1D24);
 			gui.centeredText(this.font, "Downloading photo...", this.width / 2, y + drawH / 2 - 4, 0xFFAAAAAA);

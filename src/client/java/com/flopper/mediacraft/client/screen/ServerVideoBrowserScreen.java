@@ -24,8 +24,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
+import com.flopper.mediacraft.client.render.DynamicTexture26;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -84,7 +84,7 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
     private boolean playing = false;
     private boolean audioStarted = false;
     @Nullable
-    private DynamicTexture frameTexture = null;
+    private DynamicTexture26 frameTexture = null;
     @Nullable
     private Identifier frameTextureId = null;
 
@@ -477,11 +477,11 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor gui) {
         int cx = this.width / 2;
         int top = Math.max(8, this.height / 2 - 128);
         gui.fill(cx - 202, top - 8, cx + 202, top + 236, 0xEE12151C);
-        super.extractRenderState(gui, mouseX, mouseY, partialTick);
+        super.extractRenderState(gui);
 
         ServerEntry entry = ClientNetworkDirectory.getServer(serverId);
         String srvName = entry != null ? entry.name : "Server";
@@ -582,14 +582,13 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
                     if (frameTexture == null || frameTexture.getPixels() == null
                             || frameTexture.getPixels().getWidth() != frame.width()
                             || frameTexture.getPixels().getHeight() != frame.height()) {
-                        if (frameTextureId != null && minecraft != null) {
-                            minecraft.getTextureManager().release(frameTextureId);
+                        if (frameTexture != null) {
+                            frameTexture.close();
                         }
                         NativeImage img = new NativeImage(frame.width(), frame.height(), false);
                         writePixels(img, pixels, frame.width(), frame.height());
                         frameTextureId = MediaCraftMod.id("dynamic/server_browser_preview");
-                        frameTexture = new DynamicTexture(() -> "mediacraft_server_preview", img);
-                        Minecraft.getInstance().getTextureManager().register(frameTextureId, frameTexture);
+                        frameTexture = new DynamicTexture26(frameTextureId, () -> "mediacraft_server_preview", img);
                     } else {
                         writePixels(frameTexture.getPixels(), pixels, frame.width(), frame.height());
                         frameTexture.upload();
@@ -600,7 +599,7 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
         }
 
         if (frameTextureId != null) {
-            gui.blit(RenderPipelines.GUI_TEXTURED, frameTextureId, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
+            gui.blit(GuiPipeline.TEXTURED, frameTextureId, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
         }
     }
 

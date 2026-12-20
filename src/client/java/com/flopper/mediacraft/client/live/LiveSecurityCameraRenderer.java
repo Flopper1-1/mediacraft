@@ -12,7 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.flopper.mediacraft.client.render.DynamicTexture26;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
@@ -53,7 +53,7 @@ public final class LiveSecurityCameraRenderer {
 		final int width;
 		final int height;
 		final boolean panoramic;
-		final DynamicTexture texture;
+		final DynamicTexture26 texture;
 		final Identifier textureId;
 		final int[] pixels;
 		final int[] panoStagingPixels;
@@ -75,8 +75,7 @@ public final class LiveSecurityCameraRenderer {
 			this.depthBuf = new float[this.width * this.height];
 			NativeImage img = new NativeImage(this.width, this.height, false);
 			this.textureId = MediaCraftMod.id("dynamic/cam_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ());
-			this.texture = new DynamicTexture(() -> "mediacraft_cam_" + pos.toShortString(), img);
-			Minecraft.getInstance().getTextureManager().register(this.textureId, this.texture);
+			this.texture = new DynamicTexture26(this.textureId, () -> "mediacraft_cam_" + pos.toShortString(), img);
 		}
 	}
 
@@ -589,9 +588,8 @@ public final class LiveSecurityCameraRenderer {
 		capturing = false;
 		REAL_CAPTURE_IN_FLIGHT.set(false);
 		IrisCompat.releaseBackupTextures();
-		Minecraft mc = Minecraft.getInstance();
 		for (FeedState s : FEEDS.values()) {
-			mc.getTextureManager().release(s.textureId);
+			s.texture.close();
 		}
 		FEEDS.clear();
 	}

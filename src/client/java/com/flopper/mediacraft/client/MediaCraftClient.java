@@ -53,13 +53,16 @@ import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -76,6 +79,7 @@ import java.nio.ShortBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -97,8 +101,20 @@ public class MediaCraftClient implements ClientModInitializer {
 		registerClientHooks();
 		registerNetworking();
 
-		EntityRendererRegistry.register(ModEntities.PHOTO_FRAME, PhotoFrameEntityRenderer::new);
-		BlockEntityRenderers.register(ModBlockEntities.MONITOR, MonitorBlockEntityRenderer::new);
+		EntityRendererProvider<com.flopper.mediacraft.entity.PhotoFrameEntity> photoRenderer =
+				PhotoFrameEntityRenderer::new;
+		Registry.register(
+				BuiltInClientRegistries.ENTITY_RENDERER,
+				Objects.requireNonNull(BuiltInRegistries.ENTITY_TYPE.getKey(ModEntities.PHOTO_FRAME)),
+				photoRenderer
+		);
+		BlockEntityRendererProvider<com.flopper.mediacraft.block.MonitorBlockEntity, MonitorBlockEntityRenderer.MonitorRenderState> monitorRenderer =
+				MonitorBlockEntityRenderer::new;
+		Registry.register(
+				BuiltInClientRegistries.BLOCK_ENTITY_RENDERER,
+				Objects.requireNonNull(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(ModBlockEntities.MONITOR)),
+				monitorRenderer
+		);
 		HudElementRegistry.addLast(MediaCraftMod.id("hud_overlay"), new MediaHudOverlay());
 
 		ItemTooltipCallback.EVENT.register((stack, ctx, type, lines) -> {

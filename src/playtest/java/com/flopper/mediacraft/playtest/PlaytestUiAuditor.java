@@ -72,7 +72,7 @@ public final class PlaytestUiAuditor {
 						w.getWidth(),
 						w.getHeight(),
 						w.isActive(),
-						w.visible,
+						w.isVisible(),
 						val
 				));
 			}

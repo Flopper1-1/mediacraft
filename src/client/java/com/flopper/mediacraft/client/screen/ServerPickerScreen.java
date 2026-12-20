@@ -203,11 +203,11 @@ public class ServerPickerScreen extends Screen implements LiveRefreshableScreen 
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 		gui.fill(cx - 202, top - 8, cx + 202, top + 224, 0xEE12151C);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		gui.centeredText(this.font, "Server Picker - " + deviceTitle, cx, top + 2, 0xFFFFFFFF);
 

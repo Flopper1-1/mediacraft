@@ -12,7 +12,7 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -339,11 +339,11 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor gui, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor gui) {
 		int cx = this.width / 2;
 		int top = Math.max(10, this.height / 2 - 125);
 		gui.fill(cx - 190, top - 8, cx + 190, top + 228, 0xEE14161D);
-		super.extractRenderState(gui, mouseX, mouseY, partialTick);
+		super.extractRenderState(gui);
 
 		SecurityCameraBlockEntity cam = getCamera();
 		ItemStack drive = cam != null ? cam.getInsertedFlashDrive() : ItemStack.EMPTY;
@@ -361,7 +361,7 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 		gui.fill(vx - 1, vy - 1, vx + vw + 1, vy + vh + 1, 0xFF000000);
 		Identifier tex = active ? LiveSecurityCameraRenderer.getFeedTexture(camPos) : null;
 		if (tex != null) {
-			gui.blit(RenderPipelines.GUI_TEXTURED, tex, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
+			gui.blit(GuiPipeline.TEXTURED, tex, vx, vy, 0.0F, 0.0F, vw, vh, vw, vh);
 		} else {
 			gui.centeredText(this.font, "CAMERA OFF", cx, vy + vh / 2 - 4, 0xFFFF5555);
 		}

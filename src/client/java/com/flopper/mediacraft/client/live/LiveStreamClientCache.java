@@ -3,9 +3,8 @@ package com.flopper.mediacraft.client.live;
 import com.flopper.mediacraft.MediaCraftMod;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.network.ModNetworking.StreamLiveFrameS2CPayload;
+import com.flopper.mediacraft.client.render.DynamicTexture26;
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 
@@ -26,7 +25,7 @@ public final class LiveStreamClientCache {
 
 	private static final class StreamTex {
 		final Identifier id;
-		final DynamicTexture texture;
+		final DynamicTexture26 texture;
 		final int w;
 		final int h;
 		volatile long lastFrameMs;
@@ -35,8 +34,7 @@ public final class LiveStreamClientCache {
 			this.w = w;
 			this.h = h;
 			this.id = MediaCraftMod.id("dynamic/stream_" + TEX_SEQ.incrementAndGet());
-			this.texture = new DynamicTexture(() -> "mediacraft_stream_" + TEX_SEQ.get(), new NativeImage(w, h, false));
-			Minecraft.getInstance().getTextureManager().register(this.id, this.texture);
+			this.texture = new DynamicTexture26(this.id, () -> "mediacraft_stream_" + TEX_SEQ.get(), new NativeImage(w, h, false));
 		}
 	}
 
@@ -56,7 +54,7 @@ public final class LiveStreamClientCache {
 			String key = MediaNetworkState.blockKey(payload.monitorPos(), payload.monitorDim().toString());
 			StreamTex existing = STREAMS.get(key);
 			if (existing != null && (existing.w != w || existing.h != h)) {
-				Minecraft.getInstance().getTextureManager().release(existing.id);
+				existing.texture.close();
 				STREAMS.remove(key);
 				existing = null;
 			}
@@ -89,9 +87,8 @@ public final class LiveStreamClientCache {
 	}
 
 	public static void clear() {
-		Minecraft mc = Minecraft.getInstance();
 		for (StreamTex s : STREAMS.values()) {
-			mc.getTextureManager().release(s.id);
+			s.texture.close();
 		}
 		STREAMS.clear();
 	}
