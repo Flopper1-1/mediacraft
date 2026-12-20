@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "mediacraft:item/premises_permit"
+    "model": "mediacraft:item/camera_360"
   }
 }

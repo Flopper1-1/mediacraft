@@ -14,8 +14,7 @@ class RecipeAndAssetValidationTest {
 	private static final List<String> ALL_ITEMS = List.of(
 			"portable_music_player", "custom_music_disc", "photo_camera", "photo_paper",
 			"printed_photo", "video_camera", "flash_drive", "bodycam", "headphones",
-			"security_camera", "monitor", "server", "wireless_access_point", "wire",
-			"premises_permit", "construction_permit",
+			"security_camera", "camera_360", "monitor", "server", "wireless_access_point", "wire",
 			"hard_drive_copper", "hard_drive_iron", "hard_drive_gold", "hard_drive_diamond", "hard_drive_netherite",
 			"audio_module_copper", "audio_module_iron", "audio_module_gold", "audio_module_diamond", "audio_module_netherite",
 			"video_module_copper", "video_module_iron", "video_module_gold", "video_module_diamond", "video_module_netherite",
@@ -25,7 +24,7 @@ class RecipeAndAssetValidationTest {
 	private static final List<String> ITEM_TEXTURES = List.of(
 			"portable_music_player", "custom_music_disc", "photo_camera", "photo_paper",
 			"printed_photo", "video_camera", "flash_drive", "bodycam", "headphones",
-			"wire", "premises_permit", "construction_permit",
+			"wire",
 			"hard_drive_copper", "hard_drive_iron", "hard_drive_gold", "hard_drive_diamond", "hard_drive_netherite",
 			"audio_module_copper", "audio_module_iron", "audio_module_gold", "audio_module_diamond", "audio_module_netherite",
 			"video_module_copper", "video_module_iron", "video_module_gold", "video_module_diamond", "video_module_netherite",
@@ -33,16 +32,17 @@ class RecipeAndAssetValidationTest {
 	);
 
 	private static final List<String> BLOCK_TEXTURES = List.of(
-			"security_camera", "security_camera_lens", "security_camera_back", "monitor_front", "monitor_side",
+			"security_camera", "security_camera_lens", "security_camera_back", "camera_360_body", "camera_360_visor",
+			"monitor_front", "monitor_side",
 			"server_front", "server_front_off", "server_side", "wap_top", "wap_side", "wire"
 	);
 
-	private static final List<String> BLOCKS = List.of("security_camera", "monitor", "server", "wireless_access_point");
+	private static final List<String> BLOCKS = List.of("security_camera", "camera_360", "monitor", "server", "wireless_access_point");
 
 	private static final List<String> RECIPES = List.of(
 			"portable_music_player", "custom_music_disc", "photo_camera", "photo_paper",
 			"video_camera", "flash_drive", "bodycam", "bodycam_armor_trim", "headphones",
-			"security_camera", "monitor", "server", "wireless_access_point", "wire",
+			"security_camera", "camera_360", "monitor", "server", "wireless_access_point", "wire",
 			"hard_drive_copper", "hard_drive_iron", "hard_drive_gold", "hard_drive_diamond", "hard_drive_netherite",
 			"audio_module_copper", "audio_module_iron", "audio_module_gold", "audio_module_diamond", "audio_module_netherite",
 			"video_module_copper", "video_module_iron", "video_module_gold", "video_module_diamond", "video_module_netherite",
@@ -103,6 +103,8 @@ class RecipeAndAssetValidationTest {
 
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/security_camera_floor.json")));
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/security_camera_ceiling.json")));
+		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/camera_360_floor.json")));
+		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/camera_360_ceiling.json")));
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/server_off.json")));
 		JsonObject soundsJson = JsonParser.parseString(
 				Files.readString(res.resolve("assets/mediacraft/sounds.json"))
@@ -131,41 +133,15 @@ class RecipeAndAssetValidationTest {
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/wire_core.json")));
 		JsonParser.parseString(Files.readString(res.resolve("assets/mediacraft/models/block/wire_arm.json")));
 		assertTrue(lang.has("block.mediacraft.wire"), "Missing block.mediacraft.wire translation");
-		assertTrue(lang.has("entity.mediacraft.gold_golem"), "Missing entity.mediacraft.gold_golem translation");
-		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/textures/entity/gold_golem.png")),
-				"Missing gold_golem entity texture");
-		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/tags/worldgen/biome/has_structure/advanced_village.json")));
-		JsonParser.parseString(Files.readString(res.resolve("data/mediacraft/worldgen/structure/advanced_village.json")));
-		assertFalse(Files.exists(res.resolve("data/mediacraft/worldgen/structure_set/advanced_villages.json")),
-				"Old overlapping advanced_villages structure_set must be removed");
-		String villagesJsonText = Files.readString(res.resolve("data/minecraft/worldgen/structure_set/villages.json"));
-		JsonObject villagesJson = JsonParser.parseString(villagesJsonText).getAsJsonObject();
-		assertTrue(villagesJson.getAsJsonArray("structures").toString().contains("mediacraft:advanced_village"),
-				"Vanilla villages structure_set override must include mediacraft:advanced_village");
-
-		for (String lootName : List.of("apartment", "office", "datacenter", "farm")) {
-			Path lootPath = res.resolve("data/mediacraft/loot_table/chests/advanced_village_" + lootName + ".json");
-			assertTrue(Files.isRegularFile(lootPath), "Missing loot table: " + lootPath);
-			JsonObject lootObj = JsonParser.parseString(Files.readString(lootPath)).getAsJsonObject();
-			assertEquals("minecraft:chest", lootObj.get("type").getAsString());
-			assertTrue(lootObj.has("pools"), "Loot table missing pools: " + lootName);
-		}
-		assertFalse(Files.exists(res.resolve("data/mediacraft/loot_table/chests/advanced_village_fishing.json")),
-				"Removed fishing loot table must not exist");
-
-		Path goldGolemLoot = res.resolve("data/mediacraft/loot_table/entities/gold_golem.json");
-		assertTrue(Files.isRegularFile(goldGolemLoot), "Missing gold_golem entity loot table");
-		JsonObject ggLoot = JsonParser.parseString(Files.readString(goldGolemLoot)).getAsJsonObject();
-		assertEquals("minecraft:entity", ggLoot.get("type").getAsString());
-		assertTrue(ggLoot.getAsJsonArray("pools").toString().contains("minecraft:gold_ingot"));
-
-		Path jobSiteTag = res.resolve("data/minecraft/tags/point_of_interest_type/acquirable_job_site.json");
-		assertTrue(Files.isRegularFile(jobSiteTag), "Missing acquirable_job_site tag");
-		String jobTagText = Files.readString(jobSiteTag);
-		assertTrue(jobTagText.contains("mediacraft:technician") && jobTagText.contains("mediacraft:mayor"));
-
-		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/textures/entity/villager/profession/technician.png")));
-		assertTrue(Files.isRegularFile(res.resolve("assets/mediacraft/textures/entity/villager/profession/mayor.png")));
+		assertFalse(lang.has("entity.mediacraft.gold_golem"), "Gold golem translation must be removed");
+		assertFalse(lang.has("item.mediacraft.premises_permit"), "Premises permit translation must be removed");
+		assertFalse(lang.has("item.mediacraft.construction_permit"), "Construction permit translation must be removed");
+		assertFalse(Files.exists(res.resolve("data/mediacraft/worldgen/structure/advanced_village.json")),
+				"Advanced village structure must be removed");
+		assertFalse(Files.exists(res.resolve("data/minecraft/worldgen/structure_set/villages.json")),
+				"Vanilla villages override must be removed");
+		assertFalse(Files.exists(res.resolve("data/minecraft/tags/point_of_interest_type/acquirable_job_site.json")),
+				"Villager job site tag override must be removed");
 
 		JsonParser.parseString(Files.readString(res.resolve("fabric.mod.json")));
 		JsonParser.parseString(Files.readString(res.resolve("mediacraft.mixins.json")));

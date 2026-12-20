@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "GIG",
+    "ICI",
+    "GRG"
+  ],
+  "key": {
+    "G": "minecraft:glass_pane",
+    "I": "minecraft:iron_ingot",
+    "C": "mediacraft:security_camera",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "mediacraft:camera_360",
+    "count": 1
+  }
+}

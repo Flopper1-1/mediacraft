@@ -53,8 +53,8 @@
   </tr>
   <tr>
     <td width="50%">
-      <h3>Advanced Villages, Gold Golems &amp; Permits</h3>
-      Discover expanded concrete-and-glass <b>Advanced Villages</b> (3 Apartment Towers, City Hall, Corporate Offices, Datacenter, Greenhouse Farm) with <b>Media Technicians</b>, <b>Mayors</b>, working Guild Villagers, Hero-of-the-Village permit privileges, Gold-repaired <b>Gold Golems</b>, and night-lit camera lampposts!
+      <h3>360° Panorama Cameras &amp; Private Server Libraries</h3>
+      Mount <b>360° Security Cameras</b> for seamless cylindrical panorama feeds &amp; recordings across walls, ceilings, or floors. Protect Server settings and Private Video Libraries with the <b>Server Password</b>—owners can always inspect their own server, and clips stay Private until manually published to <b>Public Mode</b>!
     </td>
     <td width="50%">
       <h3>Real 3D Live Security Cameras</h3>

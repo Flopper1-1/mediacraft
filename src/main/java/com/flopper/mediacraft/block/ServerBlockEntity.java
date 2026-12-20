@@ -58,6 +58,8 @@ public class ServerBlockEntity extends BlockEntity {
 	private String password = "";
 	private boolean hasPasswordClient = false;
 	private boolean autoDeleteOldest = false;
+	private UUID ownerUuid = null;
+	private String ownerName = "";
 
 	private ItemStack networkModule = ItemStack.EMPTY;
 	private ItemStack videoModule = ItemStack.EMPTY;
@@ -156,6 +158,25 @@ public class ServerBlockEntity extends BlockEntity {
 
 	public boolean isAutoDeleteOldest() {
 		return autoDeleteOldest;
+	}
+
+	public UUID getOwnerUuid() {
+		return ownerUuid;
+	}
+
+	public String getOwnerName() {
+		return ownerName != null ? ownerName : "";
+	}
+
+	public boolean isOwner(UUID playerUuid) {
+		return ownerUuid != null && playerUuid != null && ownerUuid.equals(playerUuid);
+	}
+
+	public void setOwner(UUID uuid, String name) {
+		if (uuid == null) return;
+		this.ownerUuid = uuid;
+		this.ownerName = (name == null || name.isBlank()) ? "Owner" : name.trim();
+		syncToClientsAndRegistry();
 	}
 
 	public boolean verifyPassword(String supplied) {
@@ -380,6 +401,7 @@ public class ServerBlockEntity extends BlockEntity {
 				|| !hardDriveModule.isEmpty()
 				|| autoDeleteOldest
 				|| !powered
+				|| ownerUuid != null
 				|| (password != null && !password.isEmpty())
 				|| !"Server-01".equals(serverName);
 	}
@@ -394,6 +416,8 @@ public class ServerBlockEntity extends BlockEntity {
 		this.password = source.password;
 		this.hasPasswordClient = !this.password.isEmpty();
 		this.autoDeleteOldest = source.autoDeleteOldest;
+		this.ownerUuid = source.ownerUuid;
+		this.ownerName = source.ownerName;
 		this.networkModule = source.networkModule.isEmpty() ? ItemStack.EMPTY : source.networkModule.copy();
 		this.videoModule = source.videoModule.isEmpty() ? ItemStack.EMPTY : source.videoModule.copy();
 		this.audioModule = source.audioModule.isEmpty() ? ItemStack.EMPTY : source.audioModule.copy();
@@ -427,7 +451,9 @@ public class ServerBlockEntity extends BlockEntity {
 						powered,
 						getPassword(),
 						getHardDriveTier().orElse(null),
-						autoDeleteOldest
+						autoDeleteOldest,
+						ownerUuid,
+						ownerName
 				);
 			} else {
 				// Non-controller cluster blocks never register duplicate server entries
@@ -474,6 +500,12 @@ public class ServerBlockEntity extends BlockEntity {
 		output.putString("ServerName", serverName);
 		output.putBoolean("Powered", powered);
 		output.putBoolean("AutoDeleteOldest", autoDeleteOldest);
+		if (ownerUuid != null) {
+			output.store("OwnerUuid", UUIDUtil.CODEC, ownerUuid);
+		}
+		if (ownerName != null && !ownerName.isEmpty()) {
+			output.putString("OwnerName", ownerName);
+		}
 		if (password != null && !password.isEmpty()) {
 			output.putString("ServerPassword", password);
 		}
@@ -505,6 +537,8 @@ public class ServerBlockEntity extends BlockEntity {
 		this.serverName = input.getStringOr("ServerName", "Server-01");
 		this.powered = input.getBooleanOr("Powered", true);
 		this.autoDeleteOldest = input.getBooleanOr("AutoDeleteOldest", false);
+		this.ownerUuid = input.read("OwnerUuid", UUIDUtil.CODEC).orElse(null);
+		this.ownerName = input.getStringOr("OwnerName", "");
 		if (input.getBooleanOr("IsClientSync", false)) {
 			this.password = "";
 			this.hasPasswordClient = input.getBooleanOr("HasPassword", false);

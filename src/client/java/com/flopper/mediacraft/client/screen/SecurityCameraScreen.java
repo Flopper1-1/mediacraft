@@ -81,9 +81,10 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 		int cx = this.width / 2;
 		int top = Math.max(10, this.height / 2 - 125);
 
+		boolean is360 = cam != null && cam.isPanoramic();
 		this.nameBox = new EditBox(this.font, cx - 180, top + 106, 170, 18, Component.literal("Camera Name"));
 		this.nameBox.setMaxLength(24);
-		this.nameBox.setValue(savedName != null ? savedName : (cam != null ? cam.getCameraName() : "CAM-01"));
+		this.nameBox.setValue(savedName != null ? savedName : (cam != null ? cam.getCameraName() : (is360 ? "CAM-360" : "CAM-01")));
 		this.addRenderableWidget(this.nameBox);
 
 		this.addRenderableWidget(Button.builder(
@@ -95,29 +96,40 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 				}
 		).bounds(cx - 2, top + 105, 88, 19).build());
 
-		this.addRenderableWidget(Button.builder(
-				Component.literal("AutoPan: " + (autoPan ? "ON" : "OFF")),
-				b -> {
-					autoPan = !autoPan;
-					b.setMessage(Component.literal("AutoPan: " + (autoPan ? "ON" : "OFF")));
-					sendUpdate();
-				}
-		).bounds(cx + 90, top + 105, 90, 19).build());
+		if (is360) {
+			Button modeBadge = Button.builder(Component.literal("360° Pano"), b -> {})
+					.bounds(cx + 90, top + 105, 90, 19).build();
+			modeBadge.active = false;
+			this.addRenderableWidget(modeBadge);
+		} else {
+			this.addRenderableWidget(Button.builder(
+					Component.literal("AutoPan: " + (autoPan ? "ON" : "OFF")),
+					b -> {
+						autoPan = !autoPan;
+						b.setMessage(Component.literal("AutoPan: " + (autoPan ? "ON" : "OFF")));
+						sendUpdate();
+					}
+			).bounds(cx + 90, top + 105, 90, 19).build());
+		}
 
 		// Manual Yaw & Pitch sliders
+		final float yawMin = is360 ? -180.0f : -90.0f;
+		final float yawSpan = is360 ? 360.0f : 180.0f;
+		final float pitchMin = is360 ? -30.0f : -60.0f;
+		final float pitchSpan = is360 ? 60.0f : 120.0f;
 		this.addRenderableWidget(new AbstractSliderButton(
 				cx - 180, top + 129, 175, 18,
-				Component.literal("Yaw: " + Math.round(yawOffset) + " deg"),
-				(yawOffset + 90.0) / 180.0
+				Component.literal((is360 ? "Center Yaw: " : "Yaw: ") + Math.round(yawOffset) + " deg"),
+				Math.max(0.0, Math.min(1.0, (yawOffset - yawMin) / yawSpan))
 		) {
 			@Override
 			protected void updateMessage() {
-				setMessage(Component.literal("Yaw: " + Math.round(yawOffset) + " deg"));
+				setMessage(Component.literal((is360 ? "Center Yaw: " : "Yaw: ") + Math.round(yawOffset) + " deg"));
 			}
 
 			@Override
 			protected void applyValue() {
-				yawOffset = (float) (this.value * 180.0 - 90.0);
+				yawOffset = (float) (yawMin + this.value * yawSpan);
 				sendUpdate();
 			}
 		});
@@ -125,7 +137,7 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 		this.addRenderableWidget(new AbstractSliderButton(
 				cx + 5, top + 129, 175, 18,
 				Component.literal("Pitch: " + Math.round(pitch) + " deg"),
-				(pitch + 60.0) / 120.0
+				Math.max(0.0, Math.min(1.0, (pitch - pitchMin) / pitchSpan))
 		) {
 			@Override
 			protected void updateMessage() {
@@ -134,62 +146,71 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 
 			@Override
 			protected void applyValue() {
-				pitch = (float) (this.value * 120.0 - 60.0);
+				pitch = (float) (pitchMin + this.value * pitchSpan);
 				sendUpdate();
 			}
 		});
 
-		// Pan Speed, Pan Range, Zoom
-		this.addRenderableWidget(new AbstractSliderButton(
-				cx - 180, top + 151, 116, 18,
-				Component.literal(String.format("Speed: %.1fx", panSpeed)),
-				(panSpeed - 0.2) / 2.8
-		) {
-			@Override
-			protected void updateMessage() {
-				setMessage(Component.literal(String.format("Speed: %.1fx", panSpeed)));
-			}
+		// Pan Speed, Pan Range, Zoom (standard cameras only; 360° uses full cylindrical view)
+		if (is360) {
+			Button panoHint = Button.builder(
+					Component.literal("Mode: Full 360° Cylindrical Panorama (4-Face Stitched)"),
+					b -> {}
+			).bounds(cx - 180, top + 151, 360, 18).build();
+			panoHint.active = false;
+			this.addRenderableWidget(panoHint);
+		} else {
+			this.addRenderableWidget(new AbstractSliderButton(
+					cx - 180, top + 151, 116, 18,
+					Component.literal(String.format("Speed: %.1fx", panSpeed)),
+					(panSpeed - 0.2) / 2.8
+			) {
+				@Override
+				protected void updateMessage() {
+					setMessage(Component.literal(String.format("Speed: %.1fx", panSpeed)));
+				}
 
-			@Override
-			protected void applyValue() {
-				panSpeed = (float) (0.2 + this.value * 2.8);
-				sendUpdate();
-			}
-		});
+				@Override
+				protected void applyValue() {
+					panSpeed = (float) (0.2 + this.value * 2.8);
+					sendUpdate();
+				}
+			});
 
-		this.addRenderableWidget(new AbstractSliderButton(
-				cx - 58, top + 151, 116, 18,
-				Component.literal("Sweep: " + Math.round(panRange) + "d"),
-				(panRange - 10.0) / 80.0
-		) {
-			@Override
-			protected void updateMessage() {
-				setMessage(Component.literal("Sweep: " + Math.round(panRange) + "d"));
-			}
+			this.addRenderableWidget(new AbstractSliderButton(
+					cx - 58, top + 151, 116, 18,
+					Component.literal("Sweep: " + Math.round(panRange) + "d"),
+					(panRange - 10.0) / 80.0
+			) {
+				@Override
+				protected void updateMessage() {
+					setMessage(Component.literal("Sweep: " + Math.round(panRange) + "d"));
+				}
 
-			@Override
-			protected void applyValue() {
-				panRange = (float) (10.0 + this.value * 80.0);
-				sendUpdate();
-			}
-		});
+				@Override
+				protected void applyValue() {
+					panRange = (float) (10.0 + this.value * 80.0);
+					sendUpdate();
+				}
+			});
 
-		this.addRenderableWidget(new AbstractSliderButton(
-				cx + 64, top + 151, 116, 18,
-				Component.literal(String.format("Zoom: %.1fx", zoom)),
-				(zoom - 1.0) / 3.0
-		) {
-			@Override
-			protected void updateMessage() {
-				setMessage(Component.literal(String.format("Zoom: %.1fx", zoom)));
-			}
+			this.addRenderableWidget(new AbstractSliderButton(
+					cx + 64, top + 151, 116, 18,
+					Component.literal(String.format("Zoom: %.1fx", zoom)),
+					(zoom - 1.0) / 3.0
+			) {
+				@Override
+				protected void updateMessage() {
+					setMessage(Component.literal(String.format("Zoom: %.1fx", zoom)));
+				}
 
-			@Override
-			protected void applyValue() {
-				zoom = (float) (1.0 + this.value * 3.0);
-				sendUpdate();
-			}
-		});
+				@Override
+				protected void applyValue() {
+					zoom = (float) (1.0 + this.value * 3.0);
+					sendUpdate();
+				}
+			});
+		}
 
 		// Drive recording row
 		this.addRenderableWidget(Button.builder(
@@ -325,9 +346,12 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 		ItemStack drive = cam != null ? cam.getInsertedFlashDrive() : ItemStack.EMPTY;
 		String driveInfo = drive.isEmpty() ? "No Drive" : "Drive Installed";
 		String mfr = cam != null ? (" [MFR:" + cam.getManufacturerId() + "]") : "";
-		gui.centeredText(this.font, "Security Camera (" + driveInfo + ")" + mfr, cx, top - 1, 0xFFFFFFFF);
+		boolean is360 = cam != null && cam.isPanoramic();
+		gui.centeredText(this.font,
+				(is360 ? "360° Panorama Camera (" : "Security Camera (") + driveInfo + ")" + mfr,
+				cx, top - 1, 0xFFFFFFFF);
 
-		int vw = 160;
+		int vw = is360 ? 240 : 160;
 		int vh = 90;
 		int vx = cx - vw / 2;
 		int vy = top + 11;

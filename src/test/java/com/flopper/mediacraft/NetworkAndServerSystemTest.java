@@ -307,19 +307,19 @@ class NetworkAndServerSystemTest {
 		for (int v = 0; v < 6; v++) {
 			UUID srvId = UUID.randomUUID();
 			BlockPos srvPos = new BlockPos(v * 200, 65, 0);
-			net.registerOrUpdateServer(srvId, srvPos, OVERWORLD, "Village-" + v,
+			net.registerOrUpdateServer(srvId, srvPos, OVERWORLD, "Cluster-" + v,
 					InternetQualityTier.COPPER, true, true, 24, "6x2", true, "", null, false);
 			for (int c = 0; c < 33; c++) {
 				BlockPos camPos = new BlockPos(v * 200 + (c % 20), 66 + (c / 10), 2);
 				UUID camDevId = UUID.randomUUID();
 				net.registerOrUpdateCamera(camPos, OVERWORLD, "Cam-" + v + "-" + c, true, 0F, 20F, 1F, srvId);
-				net.connectDevice(srvId, camDevId, "Cam-" + v + "-" + c, "Security Camera", "Village", camPos, OVERWORLD, "");
+				net.connectDevice(srvId, camDevId, "Cam-" + v + "-" + c, "Security Camera", "Cluster", camPos, OVERWORLD, "");
 			}
 			for (int m = 0; m < 8; m++) {
 				BlockPos monPos = new BlockPos(v * 200 + m, 66, 3);
 				UUID monDevId = UUID.randomUUID();
 				net.registerOrUpdateMonitor(monPos, OVERWORLD, InternetQualityTier.COPPER, srvId, monDevId, monPos, OVERWORLD, null);
-				net.connectDevice(srvId, monDevId, "Mon-" + v + "-" + m, "Monitor", "Village", monPos, OVERWORLD, "");
+				net.connectDevice(srvId, monDevId, "Mon-" + v + "-" + m, "Monitor", "Cluster", monPos, OVERWORLD, "");
 			}
 		}
 

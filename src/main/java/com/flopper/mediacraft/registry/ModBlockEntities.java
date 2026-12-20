@@ -14,7 +14,7 @@ public final class ModBlockEntities {
 	public static final BlockEntityType<SecurityCameraBlockEntity> SECURITY_CAMERA = Registry.register(
 			BuiltInRegistries.BLOCK_ENTITY_TYPE,
 			MediaCraftMod.id("security_camera"),
-			FabricBlockEntityTypeBuilder.create(SecurityCameraBlockEntity::new, ModBlocks.SECURITY_CAMERA).build()
+			FabricBlockEntityTypeBuilder.create(SecurityCameraBlockEntity::new, ModBlocks.SECURITY_CAMERA, ModBlocks.CAMERA_360).build()
 	);
 
 	public static final BlockEntityType<MonitorBlockEntity> MONITOR = Registry.register(

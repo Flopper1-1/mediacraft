@@ -93,9 +93,9 @@ public final class SecurityCameraRecorder {
 			}
 			if (now - s.lastFrameMs >= 100L) {
 				s.lastFrameMs = now;
-				int[] px = LiveSecurityCameraRenderer.captureFeedPixels(pos);
-				if (px != null) {
-					s.writer.submitFrame(px, LiveSecurityCameraRenderer.FEED_W, LiveSecurityCameraRenderer.FEED_H, elapsed);
+				LiveSecurityCameraRenderer.CapturedFeed feed = LiveSecurityCameraRenderer.captureFeedFrame(pos);
+				if (feed != null) {
+					s.writer.submitFrame(feed.pixels(), feed.width(), feed.height(), elapsed);
 				}
 			}
 		}

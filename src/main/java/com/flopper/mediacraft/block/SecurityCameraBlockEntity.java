@@ -104,8 +104,12 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 		return yawOffset;
 	}
 
+	public boolean isPanoramic() {
+		return getBlockState().getBlock() instanceof SecurityCameraBlock scb && scb.isPanoramic();
+	}
+
 	public float getEffectiveYawOffset() {
-		if (!autoPan) {
+		if (!autoPan || isPanoramic()) {
 			return yawOffset;
 		}
 		double t = System.currentTimeMillis() / 1000.0;
@@ -170,14 +174,19 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 			boolean recordAudio16kbps,
 			boolean recording
 	) {
-		this.cameraName = (name == null || name.isBlank()) ? "CAM-01" : name.trim().substring(0, Math.min(24, name.trim().length()));
-		this.yawOffset = Math.max(-90.0f, Math.min(90.0f, yawOffset));
-		this.pitch = Math.max(-60.0f, Math.min(60.0f, pitch));
+		boolean pano = isPanoramic();
+		this.cameraName = (name == null || name.isBlank()) ? (pano ? "CAM-360" : "CAM-01") : name.trim().substring(0, Math.min(24, name.trim().length()));
+		this.yawOffset = pano
+				? Math.max(-180.0f, Math.min(180.0f, yawOffset))
+				: Math.max(-90.0f, Math.min(90.0f, yawOffset));
+		this.pitch = pano
+				? Math.max(-30.0f, Math.min(30.0f, pitch))
+				: Math.max(-60.0f, Math.min(60.0f, pitch));
 		this.active = active;
-		this.autoPan = autoPan;
+		this.autoPan = !pano && autoPan;
 		this.panSpeed = Math.max(0.2f, Math.min(3.0f, panSpeed));
 		this.panRange = Math.max(10.0f, Math.min(90.0f, panRange));
-		this.zoom = Math.max(1.0f, Math.min(4.0f, zoom));
+		this.zoom = pano ? 1.0f : Math.max(1.0f, Math.min(4.0f, zoom));
 		this.recordAudio16kbps = recordAudio16kbps;
 		this.recording = recording && !insertedFlashDrive.isEmpty();
 		if (level instanceof ServerLevel sl) {
@@ -205,7 +214,8 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 					pitch,
 					zoom,
 					linkedServerId.orElse(null),
-					getManufacturerId()
+					getManufacturerId(),
+					isPanoramic()
 			);
 		}
 	}

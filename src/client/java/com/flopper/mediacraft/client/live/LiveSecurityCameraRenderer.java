@@ -5,6 +5,7 @@ import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
 import com.flopper.mediacraft.client.capture.ShaderFramebufferCapture;
 import com.flopper.mediacraft.client.compat.IrisCompat;
 import com.flopper.mediacraft.media.McavContainer;
+import com.flopper.mediacraft.media.PanoramaProjector;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -42,19 +43,32 @@ public final class LiveSecurityCameraRenderer {
 	public static final int FEED_H = 144;
 	private static final int MAX_DIST = 48;
 	private static final long FRAME_INTERVAL_MS = 100L; // 10 fps
+	private static final long PANO_FACE_INTERVAL_MS = 50L; // 4 faces cycling smoothly
 	private static final long ACTIVE_REQUEST_TTL_MS = 350L;
 
+	public record CapturedFeed(int[] pixels, int width, int height) {
+	}
+
 	private static final class FeedState {
+		final int width;
+		final int height;
+		final boolean panoramic;
 		final DynamicTexture texture;
 		final Identifier textureId;
-		final int[] pixels = new int[FEED_W * FEED_H];
-		final float[] depthBuf = new float[FEED_W * FEED_H];
+		final int[] pixels;
+		final float[] depthBuf;
 		long lastUpdateMs = 0L;
 		long lastRequestedMs = 0L;
 		boolean hasRealFrame = false;
+		int nextPanoFace = 0;
 
-		FeedState(BlockPos pos) {
-			NativeImage img = new NativeImage(FEED_W, FEED_H, false);
+		FeedState(BlockPos pos, boolean panoramic) {
+			this.panoramic = panoramic;
+			this.width = panoramic ? PanoramaProjector.PANO_W : FEED_W;
+			this.height = panoramic ? PanoramaProjector.PANO_H : FEED_H;
+			this.pixels = new int[this.width * this.height];
+			this.depthBuf = new float[this.width * this.height];
+			NativeImage img = new NativeImage(this.width, this.height, false);
 			this.textureId = MediaCraftMod.id("dynamic/cam_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ());
 			this.texture = new DynamicTexture(() -> "mediacraft_cam_" + pos.toShortString(), img);
 			Minecraft.getInstance().getTextureManager().register(this.textureId, this.texture);
@@ -94,6 +108,22 @@ public final class LiveSecurityCameraRenderer {
 		return captureFov;
 	}
 
+	private static FeedState getOrCreateFeed(SecurityCameraBlockEntity cam) {
+		BlockPos key = cam.getBlockPos().immutable();
+		boolean pano = cam.isPanoramic();
+		FeedState existing = FEEDS.get(key);
+		if (existing != null && existing.panoramic != pano) {
+			Minecraft.getInstance().getTextureManager().release(existing.textureId);
+			FEEDS.remove(key);
+			existing = null;
+		}
+		if (existing == null) {
+			existing = new FeedState(key, pano);
+			FEEDS.put(key, existing);
+		}
+		return existing;
+	}
+
 	public static Identifier getFeedTexture(BlockPos camPos) {
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel level = mc.level;
@@ -101,10 +131,11 @@ public final class LiveSecurityCameraRenderer {
 		if (!(level.getBlockEntity(camPos) instanceof SecurityCameraBlockEntity cam) || !cam.isActive()) {
 			return null;
 		}
-		FeedState state = FEEDS.computeIfAbsent(camPos.immutable(), FeedState::new);
+		FeedState state = getOrCreateFeed(cam);
 		long now = System.currentTimeMillis();
 		state.lastRequestedMs = now;
-		if (!state.hasRealFrame && now - state.lastUpdateMs >= FRAME_INTERVAL_MS) {
+		long interval = state.panoramic ? PANO_FACE_INTERVAL_MS : FRAME_INTERVAL_MS;
+		if (!state.hasRealFrame && now - state.lastUpdateMs >= interval) {
 			state.lastUpdateMs = now;
 			renderSoftwareWorldFeed(level, cam, state);
 		}
@@ -112,23 +143,32 @@ public final class LiveSecurityCameraRenderer {
 	}
 
 	/**
-	 * Returns the latest captured 256x144 ARGB frame for 144p CCTV recording.
+	 * Returns the latest captured ARGB frame (with dimensions) for CCTV recording.
 	 */
-	public static int[] captureFeedPixels(BlockPos camPos) {
+	public static CapturedFeed captureFeedFrame(BlockPos camPos) {
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel level = mc.level;
 		if (level == null) return null;
 		if (!(level.getBlockEntity(camPos) instanceof SecurityCameraBlockEntity cam) || !cam.isActive()) {
 			return null;
 		}
-		FeedState state = FEEDS.computeIfAbsent(camPos.immutable(), FeedState::new);
+		FeedState state = getOrCreateFeed(cam);
 		long now = System.currentTimeMillis();
 		state.lastRequestedMs = now;
-		if (!state.hasRealFrame && now - state.lastUpdateMs >= FRAME_INTERVAL_MS) {
+		long interval = state.panoramic ? PANO_FACE_INTERVAL_MS : FRAME_INTERVAL_MS;
+		if (!state.hasRealFrame && now - state.lastUpdateMs >= interval) {
 			state.lastUpdateMs = now;
 			renderSoftwareWorldFeed(level, cam, state);
 		}
-		return state.pixels.clone();
+		return new CapturedFeed(state.pixels.clone(), state.width, state.height);
+	}
+
+	/**
+	 * Returns the latest captured 256x144 ARGB frame for 144p CCTV recording.
+	 */
+	public static int[] captureFeedPixels(BlockPos camPos) {
+		CapturedFeed feed = captureFeedFrame(camPos);
+		return feed != null ? feed.pixels() : null;
 	}
 
 	/**
@@ -155,7 +195,8 @@ public final class LiveSecurityCameraRenderer {
 			boolean wanted = cam.isRecording()
 					|| (state != null && (now - state.lastRequestedMs) <= ACTIVE_REQUEST_TTL_MS);
 			if (!wanted) continue;
-			if (state == null || (now - state.lastUpdateMs) >= FRAME_INTERVAL_MS) {
+			long interval = cam.isPanoramic() ? PANO_FACE_INTERVAL_MS : FRAME_INTERVAL_MS;
+			if (state == null || (now - state.lastUpdateMs) >= interval) {
 				due.add(cam);
 			}
 		}
@@ -164,7 +205,7 @@ public final class LiveSecurityCameraRenderer {
 		}
 
 		SecurityCameraBlockEntity target = due.get(Math.floorMod(roundRobinCursor++, due.size()));
-		FeedState state = FEEDS.computeIfAbsent(target.getBlockPos().immutable(), FeedState::new);
+		FeedState state = getOrCreateFeed(target);
 		state.lastUpdateMs = now;
 
 		Direction facing = target.getFacing();
@@ -175,21 +216,35 @@ public final class LiveSecurityCameraRenderer {
 			case EAST -> -90.0f;
 			default -> 0.0f;
 		};
-		float yaw = baseYaw + target.getEffectiveYawOffset();
-		float pitch = target.getPitch();
+		boolean isPano = target.isPanoramic();
+		int panoFace = state.nextPanoFace & 3;
+		float centerYaw = baseYaw + target.getEffectiveYawOffset();
+		float yaw = isPano ? PanoramaProjector.faceCenterYaw(centerYaw, panoFace) : centerYaw;
+		float pitch = isPano ? Math.max(-30.0f, Math.min(30.0f, target.getPitch())) : target.getPitch();
 		float yawRad = (float) Math.toRadians(yaw);
 		float pitchRad = (float) Math.toRadians(pitch);
 		double cosP = Math.cos(pitchRad);
 		Vec3 forward = new Vec3(-Math.sin(yawRad) * cosP, -Math.sin(pitchRad), Math.cos(yawRad) * cosP).normalize();
 
 		AttachFace face = target.getAttachFace();
-		double yBias = face == AttachFace.CEILING ? -0.15 : (face == AttachFace.FLOOR ? 0.15 : 0.0);
-		double zoom = Math.max(1.0, Math.min(4.0, target.getZoom()));
-
-		captureOrigin = Vec3.atCenterOf(target.getBlockPos()).add(forward.scale(0.55)).add(0.0, yBias, 0.0);
-		captureYaw = yaw;
-		capturePitch = pitch;
-		captureFov = (float) (70.0 / zoom);
+		if (isPano) {
+			double yBias = face == AttachFace.CEILING ? -0.22 : (face == AttachFace.FLOOR ? 0.22 : 0.0);
+			double xBias = face == AttachFace.WALL ? facing.getStepX() * 0.25 : 0.0;
+			double zBias = face == AttachFace.WALL ? facing.getStepZ() * 0.25 : 0.0;
+			double winAspect = (double) Math.max(1, mc.getWindow().getWidth()) / Math.max(1, mc.getWindow().getHeight());
+			captureOrigin = Vec3.atCenterOf(target.getBlockPos()).add(xBias, yBias, zBias);
+			captureYaw = yaw;
+			capturePitch = pitch;
+			captureFov = PanoramaProjector.computeVerticalFovFor90DegHorizontal(winAspect);
+		} else {
+			double yBias = face == AttachFace.CEILING ? -0.15 : (face == AttachFace.FLOOR ? 0.15 : 0.0);
+			double zoom = Math.max(1.0, Math.min(4.0, target.getZoom()));
+			captureOrigin = Vec3.atCenterOf(target.getBlockPos()).add(forward.scale(0.55)).add(0.0, yBias, 0.0);
+			captureYaw = yaw;
+			capturePitch = pitch;
+			captureFov = (float) (70.0 / zoom);
+		}
+		final float usedCaptureFov = captureFov;
 
 		if (!REAL_CAPTURE_IN_FLIGHT.compareAndSet(false, true)) {
 			return;
@@ -209,14 +264,25 @@ public final class LiveSecurityCameraRenderer {
 					int srcW = img.getWidth();
 					int srcH = img.getHeight();
 					int[] raw = img.getPixels();
-					int[] scaled = McavContainer.scaleArgbBilinear(raw, srcW, srcH, FEED_W, FEED_H);
-					System.arraycopy(scaled, 0, state.pixels, 0, FEED_W * FEED_H);
-					stampLiveIndicator(state.pixels, target.isRecording());
+					if (isPano) {
+						PanoramaProjector.projectFaceIntoPanorama(
+								raw, srcW, srcH, usedCaptureFov, panoFace,
+								state.pixels, state.width, state.height
+						);
+						PanoramaProjector.stampPanoramaCompass(
+								state.pixels, state.width, state.height, target.isRecording()
+						);
+						state.nextPanoFace = (panoFace + 1) & 3;
+					} else {
+						int[] scaled = McavContainer.scaleArgbBilinear(raw, srcW, srcH, state.width, state.height);
+						System.arraycopy(scaled, 0, state.pixels, 0, state.width * state.height);
+						stampLiveIndicator(state.pixels, target.isRecording());
+					}
 					NativeImage texImg = state.texture.getPixels();
 					if (texImg != null) {
-						for (int y = 0; y < FEED_H; y++) {
-							int row = y * FEED_W;
-							for (int x = 0; x < FEED_W; x++) {
+						for (int y = 0; y < state.height; y++) {
+							int row = y * state.width;
+							for (int x = 0; x < state.width; x++) {
 								texImg.setPixel(x, y, state.pixels[row + x]);
 							}
 						}
@@ -260,6 +326,10 @@ public final class LiveSecurityCameraRenderer {
 	}
 
 	private static void renderSoftwareWorldFeed(ClientLevel level, SecurityCameraBlockEntity cam, FeedState state) {
+		if (cam.isPanoramic()) {
+			renderSoftwarePanoramaFeed(level, cam, state);
+			return;
+		}
 		Direction facing = cam.getFacing();
 		float baseYaw = switch (facing) {
 			case SOUTH -> 0.0f;
@@ -336,16 +406,99 @@ public final class LiveSecurityCameraRenderer {
 		}
 
 		stampLiveIndicator(state.pixels, cam.isRecording());
+		uploadStateTexture(state);
+	}
+
+	private static void uploadStateTexture(FeedState state) {
 		NativeImage img = state.texture.getPixels();
 		if (img != null) {
-			for (int y = 0; y < FEED_H; y++) {
-				int row = y * FEED_W;
-				for (int x = 0; x < FEED_W; x++) {
+			for (int y = 0; y < state.height; y++) {
+				int row = y * state.width;
+				for (int x = 0; x < state.width; x++) {
 					img.setPixel(x, y, state.pixels[row + x]);
 				}
 			}
 			state.texture.upload();
 		}
+	}
+
+	private static void renderSoftwarePanoramaFeed(ClientLevel level, SecurityCameraBlockEntity cam, FeedState state) {
+		int w = state.width;
+		int h = state.height;
+		Direction facing = cam.getFacing();
+		float baseYaw = switch (facing) {
+			case SOUTH -> 0.0f;
+			case WEST -> 90.0f;
+			case NORTH -> 180.0f;
+			case EAST -> -90.0f;
+			default -> 0.0f;
+		};
+		double centerYawRad = Math.toRadians(baseYaw + cam.getYawOffset());
+		double pitchBiasRad = Math.toRadians(Math.max(-30.0f, Math.min(30.0f, cam.getPitch())));
+		double vSpanRad = Math.toRadians(68.0);
+
+		AttachFace face = cam.getAttachFace();
+		double yBias = face == AttachFace.CEILING ? -0.22 : (face == AttachFace.FLOOR ? 0.22 : 0.0);
+		double xBias = face == AttachFace.WALL ? facing.getStepX() * 0.25 : 0.0;
+		double zBias = face == AttachFace.WALL ? facing.getStepZ() * 0.25 : 0.0;
+		Vec3 origin = Vec3.atCenterOf(cam.getBlockPos()).add(xBias, yBias, zBias);
+
+		long dayTime = level.getDefaultClockTime() % 24000L;
+		float sunFactor = dayTime < 12000L ? 1.0f : (dayTime < 13500L ? 0.45f : (dayTime > 22500L ? 0.55f : 0.14f));
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+		int camBlockX = cam.getBlockPos().getX();
+		int camBlockY = cam.getBlockPos().getY();
+		int camBlockZ = cam.getBlockPos().getZ();
+
+		for (int py = 0; py < h; py++) {
+			double ny = 1.0 - 2.0 * (py + 0.5) / h;
+			double phi = ny * (vSpanRad * 0.5) - pitchBiasRad;
+			double cosPhi = Math.cos(phi);
+			double dy = Math.sin(phi);
+			for (int px = 0; px < w; px++) {
+				double theta = ((px + 0.5) / w - 0.5) * (Math.PI * 2.0) + centerYawRad;
+				double dx = -Math.sin(theta) * cosPhi;
+				double dz = Math.cos(theta) * cosPhi;
+				traceRay(level, origin, dx, dy, dz,
+						camBlockX, camBlockY, camBlockZ, mpos, state, py * w + px, ny, sunFactor);
+			}
+		}
+
+		AABB searchBox = AABB.ofSize(origin, MAX_DIST * 2.0, MAX_DIST * 2.0, MAX_DIST * 2.0);
+		List<Entity> entities = level.getEntities((Entity) null, searchBox, e -> e instanceof LivingEntity);
+		for (Entity ent : entities) {
+			Vec3 rel = ent.position().add(0, ent.getBbHeight() * 0.5, 0).subtract(origin);
+			double horiz = Math.sqrt(rel.x * rel.x + rel.z * rel.z);
+			double dist = Math.sqrt(horiz * horiz + rel.y * rel.y);
+			if (dist <= 0.7 || dist > MAX_DIST) continue;
+			double az = Math.atan2(-rel.x, rel.z) - centerYawRad;
+			while (az > Math.PI) az -= Math.PI * 2.0;
+			while (az < -Math.PI) az += Math.PI * 2.0;
+			double elev = Math.atan2(rel.y, Math.max(0.01, horiz)) + pitchBiasRad;
+			if (Math.abs(elev) > vSpanRad * 0.6) continue;
+			int cx = (int) ((az / (Math.PI * 2.0) + 0.5) * w);
+			int cy = (int) ((0.5 - elev / vSpanRad) * h);
+			int boxHalfW = Math.max(2, (int) (ent.getBbWidth() * 0.4 * w / (dist * Math.PI * 2.0)));
+			int boxHalfH = Math.max(3, (int) (ent.getBbHeight() * 0.45 * h / (dist * vSpanRad)));
+			int baseColor = ent instanceof Player ? 0xFF4FB8FF : (ent instanceof Monster ? 0xFFE84A4A : 0xFF58D96C);
+			int headColor = ent instanceof Player ? 0xFFFFCC99 : (ent instanceof Monster ? 0xFFFF7766 : 0xFF99EE88);
+			for (int dy = -boxHalfH; dy <= boxHalfH; dy++) {
+				int y = cy + dy;
+				if (y < 0 || y >= h) continue;
+				boolean isHead = dy < -boxHalfH / 3;
+				for (int dx = -boxHalfW; dx <= boxHalfW; dx++) {
+					int x = Math.floorMod(cx + dx, w);
+					int idx = y * w + x;
+					if ((float) dist < state.depthBuf[idx]) {
+						state.depthBuf[idx] = (float) dist;
+						state.pixels[idx] = isHead ? headColor : baseColor;
+					}
+				}
+			}
+		}
+
+		PanoramaProjector.stampPanoramaCompass(state.pixels, w, h, cam.isRecording());
+		uploadStateTexture(state);
 	}
 
 	private static void traceRay(

@@ -242,7 +242,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 					}
 					if (minecraft != null) {
 						minecraft.gui.setScreen(ServerVideoBrowserScreen.forVideoCamera(
-								this, hand, curLink.linkedServerId().get(),
+								this, hand, curLink.linkedServerId().get(), curLink.deviceId(),
 								!VideoCameraItem.getFlashDrive(getCamera()).isEmpty()
 						));
 					}

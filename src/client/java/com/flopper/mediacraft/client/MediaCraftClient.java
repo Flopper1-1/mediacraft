@@ -13,7 +13,6 @@ import com.flopper.mediacraft.client.live.SecurityCameraRecorder;
 import com.flopper.mediacraft.client.media.ClientMediaCache;
 import com.flopper.mediacraft.client.media.ClientMediaPrefetcher;
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
-import com.flopper.mediacraft.client.render.GoldGolemRenderer;
 import com.flopper.mediacraft.client.render.MonitorBlockEntityRenderer;
 import com.flopper.mediacraft.media.McavAsyncWriter;
 import com.flopper.mediacraft.client.render.PhotoFrameEntityRenderer;
@@ -99,7 +98,6 @@ public class MediaCraftClient implements ClientModInitializer {
 		registerNetworking();
 
 		EntityRendererRegistry.register(ModEntities.PHOTO_FRAME, PhotoFrameEntityRenderer::new);
-		EntityRendererRegistry.register(ModEntities.GOLD_GOLEM, GoldGolemRenderer::new);
 		BlockEntityRenderers.register(ModBlockEntities.MONITOR, MonitorBlockEntityRenderer::new);
 		HudElementRegistry.addLast(MediaCraftMod.id("hud_overlay"), new MediaHudOverlay());
 

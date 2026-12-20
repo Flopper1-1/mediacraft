@@ -600,6 +600,8 @@ public final class ModNetworking {
 		public static final byte ACTION_SWAP_HARD_DRIVE = 9;
 		public static final byte ACTION_TOGGLE_AUTO_DELETE = 10;
 		public static final byte ACTION_DELETE_SERVER_VIDEO = 11;
+		public static final byte ACTION_VERIFY_PASSWORD = 12;
+		public static final byte ACTION_SET_VIDEO_PUBLISHED = 13;
 
 		public UpdateServerC2SPayload(
 				BlockPos pos, byte action, int invSlot, String textValue, Optional<UUID> targetDeviceId
@@ -616,6 +618,33 @@ public final class ModNetworking {
 				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), UpdateServerC2SPayload::targetDeviceId,
 				ByteBufCodecs.STRING_UTF8, UpdateServerC2SPayload::currentPassword,
 				UpdateServerC2SPayload::new
+		);
+
+		@Override
+		public Type<? extends CustomPacketPayload> type() {
+			return ID;
+		}
+	}
+
+	public record ServerLibraryActionC2SPayload(
+			UUID serverId,
+			byte action,
+			Optional<UUID> mediaId,
+			Optional<UUID> deviceId,
+			String password
+	) implements CustomPacketPayload {
+		public static final byte ACTION_UNLOCK_LIBRARY = 0;
+		public static final byte ACTION_PUBLISH_VIDEO = 1;
+		public static final byte ACTION_UNPUBLISH_VIDEO = 2;
+
+		public static final Type<ServerLibraryActionC2SPayload> ID = new Type<>(MediaCraftMod.id("server_library_action"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, ServerLibraryActionC2SPayload> CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, ServerLibraryActionC2SPayload::serverId,
+				ByteBufCodecs.BYTE, ServerLibraryActionC2SPayload::action,
+				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), ServerLibraryActionC2SPayload::mediaId,
+				ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), ServerLibraryActionC2SPayload::deviceId,
+				ByteBufCodecs.STRING_UTF8, ServerLibraryActionC2SPayload::password,
+				ServerLibraryActionC2SPayload::new
 		);
 
 		@Override
@@ -784,6 +813,7 @@ public final class ModNetworking {
 		PayloadTypeRegistry.serverboundPlay().register(UpdateSecurityCameraC2SPayload.ID, UpdateSecurityCameraC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(UpdateMonitorC2SPayload.ID, UpdateMonitorC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(UpdateServerC2SPayload.ID, UpdateServerC2SPayload.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(ServerLibraryActionC2SPayload.ID, ServerLibraryActionC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(UpdateWapC2SPayload.ID, UpdateWapC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(LinkDeviceServerC2SPayload.ID, LinkDeviceServerC2SPayload.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(StreamLiveFrameC2SPayload.ID, StreamLiveFrameC2SPayload.CODEC);
@@ -876,6 +906,11 @@ public final class ModNetworking {
 			ctx.server().execute(() -> handleUpdateServer(player, payload));
 		});
 
+		ServerPlayNetworking.registerGlobalReceiver(ServerLibraryActionC2SPayload.ID, (payload, ctx) -> {
+			ServerPlayer player = ctx.player();
+			ctx.server().execute(() -> handleServerLibraryAction(player, payload));
+		});
+
 		ServerPlayNetworking.registerGlobalReceiver(UpdateWapC2SPayload.ID, (payload, ctx) -> {
 			ServerPlayer player = ctx.player();
 			ctx.server().execute(() -> handleUpdateWap(player, payload));
@@ -900,17 +935,18 @@ public final class ModNetworking {
 		if (server == null || !NETWORK_SYNC_PENDING.compareAndSet(true, false)) {
 			return;
 		}
-		String snapshot = MediaNetworkState.getServerState().toClientSnapshotJson();
-		NetworkDirectoryS2CPayload pkt = new NetworkDirectoryS2CPayload(snapshot);
+		MediaNetworkState net = MediaNetworkState.getServerState();
 		for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
-			ServerPlayNetworking.send(sp, pkt);
+			ServerPlayNetworking.send(sp, new NetworkDirectoryS2CPayload(
+					net.toClientSnapshotJsonForPlayer(sp.getUUID())
+			));
 		}
 	}
 
 	public static void sendNetworkDirectoryToPlayer(ServerPlayer player) {
 		if (player != null) {
 			ServerPlayNetworking.send(player, new NetworkDirectoryS2CPayload(
-					MediaNetworkState.getServerState().toClientSnapshotJson()
+					MediaNetworkState.getServerState().toClientSnapshotJsonForPlayer(player.getUUID())
 			));
 		}
 	}
@@ -1149,17 +1185,42 @@ public final class ModNetworking {
 
 		if (payload.targetServerId().isPresent()) {
 			UUID srvId = payload.targetServerId().get();
-			var srvEntry = MediaNetworkState.getServerState().getServer(srvId);
+			MediaNetworkState net = MediaNetworkState.getServerState();
+			var srvEntry = net.getServer(srvId);
+			if (srvEntry == null || !srvEntry.powered) {
+				String msg = "Linked Server is offline!";
+				sendActionFeedback(player, false, msg);
+				player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.RED));
+				return;
+			}
+			InteractionHand hand = payload.handOrdinal() == 1 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+			ItemStack camStack = player.getItemInHand(hand);
+			DeviceLinkData camLink = DeviceSlotHelper.readLinkData(camStack);
+			boolean hasAccess = srvEntry.isOwner(player.getUUID()) || net.hasDeviceAccess(srvId, camLink.deviceId());
+			if (!hasAccess) {
+				String msg = "No access to " + srvEntry.name + " (connect device first)!";
+				sendActionFeedback(player, false, msg);
+				player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.RED));
+				return;
+			}
+			if (srvEntry.hasPassword && !net.hasLibraryUnlocked(srvId, player.getUUID()) && !srvEntry.isOwner(player.getUUID())) {
+				String msg = "Unlock " + srvEntry.name + " Library with the Server password to save clips!";
+				sendActionFeedback(player, false, msg);
+				player.sendOverlayMessage(Component.literal(msg).withStyle(ChatFormatting.RED));
+				return;
+			}
 			var svEntry = new MediaNetworkState.ServerVideoEntry(
 					payload.mediaId(),
 					sanitizeTitle(payload.title(), "Cloud Clip"),
 					player.getName().getString(),
+					player.getUUID(),
 					clampedMs,
 					payload.videoTier(),
 					payload.audioTier().orElse(null),
-					System.currentTimeMillis()
+					System.currentTimeMillis(),
+					false
 			);
-			var res = MediaNetworkState.getServerState().addVideoToServer(srvId, svEntry);
+			var res = net.addVideoToServer(srvId, svEntry);
 			sendNetworkDirectoryToPlayer(player);
 			sendActionFeedback(player, res.ok(), res.message());
 			player.sendOverlayMessage(Component.literal(res.message())
@@ -1637,6 +1698,21 @@ public final class ModNetworking {
 					sendActionFeedback(player, false, "Connect to a Server first!");
 					return;
 				}
+				UUID srvId = link.linkedServerId().get();
+				MediaNetworkState net = MediaNetworkState.getServerState();
+				var srv = net.getServer(srvId);
+				if (srv == null || !srv.powered) {
+					sendActionFeedback(player, false, "Server unavailable or turned OFF.");
+					return;
+				}
+				if (!srv.isOwner(player.getUUID()) && !net.hasDeviceAccess(srvId, link.deviceId())) {
+					sendActionFeedback(player, false, "Connect this device to " + srv.name + " first!");
+					return;
+				}
+				if (srv.hasPassword && !net.hasLibraryUnlocked(srvId, player.getUUID())) {
+					sendActionFeedback(player, false, "Enter Server password to unlock Private Library before uploading!");
+					return;
+				}
 				ItemStack drive = VideoCameraItem.getFlashDrive(camera);
 				if (!(drive.getItem() instanceof FlashDriveItem)) {
 					sendActionFeedback(player, false, "Insert a Flash Drive with a clip to upload!");
@@ -1648,11 +1724,11 @@ public final class ModNetworking {
 					return;
 				}
 				VideoClipEntry c = fd.activeClip().get();
-				var res = MediaNetworkState.getServerState().addVideoToServer(
-						link.linkedServerId().get(),
+				var res = net.addVideoToServer(
+						srvId,
 						new MediaNetworkState.ServerVideoEntry(
-								c.mediaId(), c.title(), c.author(), c.durationMs(),
-								c.videoTier(), c.audioTier().orElse(null), c.createdAt()
+								c.mediaId(), c.title(), c.author(), player.getUUID(), c.durationMs(),
+								c.videoTier(), c.audioTier().orElse(null), c.createdAt(), false
 						)
 				);
 				sendNetworkDirectoryToPlayer(player);
@@ -1664,12 +1740,14 @@ public final class ModNetworking {
 					sendActionFeedback(player, false, "Connect to a Server first!");
 					return;
 				}
+				UUID srvId = link.linkedServerId().get();
+				MediaNetworkState net = MediaNetworkState.getServerState();
 				ItemStack drive = VideoCameraItem.getFlashDrive(camera);
 				if (!(drive.getItem() instanceof FlashDriveItem)) {
 					sendActionFeedback(player, false, "Insert a Flash Drive into Video Camera first!");
 					return;
 				}
-				var srv = MediaNetworkState.getServerState().getServer(link.linkedServerId().get());
+				var srv = net.getServer(srvId);
 				if (srv == null || srv.storedVideos == null) {
 					sendActionFeedback(player, false, "Server unavailable.");
 					return;
@@ -1686,8 +1764,12 @@ public final class ModNetworking {
 					sendActionFeedback(player, false, "Video not found on Server.");
 					return;
 				}
-				FlashDriveData fd = FlashDriveItem.getData(drive);
 				var sv = found.get();
+				if (!sv.published && !srv.isOwner(player.getUUID()) && !net.hasLibraryUnlocked(srvId, player.getUUID())) {
+					sendActionFeedback(player, false, "Video is private! Unlock Server Library with the Server password.");
+					return;
+				}
+				FlashDriveData fd = FlashDriveItem.getData(drive);
 				if (fd.remainingDurationMs() < Math.min(200L, sv.durationMs)) {
 					sendActionFeedback(player, false, "Flash Drive is full (20:00 cap)!");
 					return;
@@ -1770,7 +1852,6 @@ public final class ModNetworking {
 		if (!(player.level() instanceof ServerLevel sl)) return;
 		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
 		if (!(sl.getBlockEntity(payload.pos()) instanceof SecurityCameraBlockEntity cam)) return;
-		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, payload.pos());
 
 		if (payload.action() == UpdateSecurityCameraC2SPayload.ACTION_SWAP_DRIVE) {
 			ItemStack cur = cam.getInsertedFlashDrive();
@@ -1815,7 +1896,6 @@ public final class ModNetworking {
 				&& sl.getBlockEntity(ctrlPos) instanceof MonitorBlockEntity realCtrl) {
 			mbe = realCtrl;
 		}
-		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, mbe.getBlockPos());
 		switch (payload.action()) {
 			case UpdateMonitorC2SPayload.ACTION_LINK_CAMERA -> {
 				if (payload.cameraPos().isPresent()) {
@@ -1930,7 +2010,24 @@ public final class ModNetworking {
 				String[] parts = raw.split("\\|", 2);
 				try {
 					UUID vidId = UUID.fromString(parts[0].trim());
-					String title = parts.length > 1 ? parts[1] : "Server Video";
+					UUID srvId = mbe.getLinkedServerId().get();
+					MediaNetworkState net = MediaNetworkState.getServerState();
+					var srv = net.getServer(srvId);
+					if (srv == null || srv.storedVideos == null) {
+						sendActionFeedback(player, false, "Server unavailable.");
+						return;
+					}
+					var found = srv.storedVideos.stream().filter(v -> vidId.equals(v.mediaId)).findFirst();
+					if (found.isEmpty()) {
+						sendActionFeedback(player, false, "Video not found on Server.");
+						return;
+					}
+					var sv = found.get();
+					if (!sv.published && !srv.isOwner(player.getUUID()) && !net.hasLibraryUnlocked(srvId, player.getUUID())) {
+						sendActionFeedback(player, false, "Video is private! Unlock Server Library with the Server password.");
+						return;
+					}
+					String title = parts.length > 1 && !parts[1].isBlank() ? parts[1] : sv.title;
 					mbe.setPlayingServerVideo(Optional.of(vidId), title);
 					sendActionFeedback(player, true, "Streaming from Server: " + title);
 				} catch (Exception ex) {
@@ -1940,6 +2037,21 @@ public final class ModNetworking {
 			case UpdateMonitorC2SPayload.ACTION_UPLOAD_DRIVE_TO_SERVER -> {
 				if (mbe.getLinkedServerId().isEmpty()) {
 					sendActionFeedback(player, false, "Monitor is not connected to a Server!");
+					return;
+				}
+				UUID srvId = mbe.getLinkedServerId().get();
+				MediaNetworkState net = MediaNetworkState.getServerState();
+				var srv = net.getServer(srvId);
+				if (srv == null || !srv.powered) {
+					sendActionFeedback(player, false, "Server unavailable or turned OFF.");
+					return;
+				}
+				if (!srv.isOwner(player.getUUID()) && !net.hasDeviceAccess(srvId, mbe.getDeviceId())) {
+					sendActionFeedback(player, false, "Connect this Monitor to " + srv.name + " first!");
+					return;
+				}
+				if (srv.hasPassword && !net.hasLibraryUnlocked(srvId, player.getUUID())) {
+					sendActionFeedback(player, false, "Enter Server password to unlock Private Library before uploading!");
 					return;
 				}
 				ItemStack drive = mbe.getInsertedFlashDrive();
@@ -1953,11 +2065,11 @@ public final class ModNetworking {
 					return;
 				}
 				VideoClipEntry c = fd.activeClip().get();
-				var res = MediaNetworkState.getServerState().addVideoToServer(
-						mbe.getLinkedServerId().get(),
+				var res = net.addVideoToServer(
+						srvId,
 						new MediaNetworkState.ServerVideoEntry(
-								c.mediaId(), c.title(), c.author(), c.durationMs(),
-								c.videoTier(), c.audioTier().orElse(null), c.createdAt()
+								c.mediaId(), c.title(), c.author(), player.getUUID(), c.durationMs(),
+								c.videoTier(), c.audioTier().orElse(null), c.createdAt(), false
 						)
 				);
 				sendNetworkDirectoryToPlayer(player);
@@ -2090,8 +2202,26 @@ public final class ModNetworking {
 		BlockPos ctrlPos = rawSbe.getControllerPos();
 		ServerBlockEntity sbe = (!ctrlPos.equals(payload.pos())
 				&& sl.getBlockEntity(ctrlPos) instanceof ServerBlockEntity ctrl) ? ctrl : rawSbe;
-		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, sbe.getBlockPos());
 		sbe.pushToServerRegistry();
+
+		if (payload.action() == UpdateServerC2SPayload.ACTION_VERIFY_PASSWORD) {
+			if (sbe.verifyPassword(payload.currentPassword())) {
+				MediaNetworkState.getServerState().unlockServerWithPassword(
+						sbe.getServerId(), player.getUUID(), payload.currentPassword()
+				);
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Server unlocked.");
+			} else {
+				sendActionFeedback(player, false, "Incorrect Server password!");
+			}
+			return;
+		}
+
+		// Require valid Server Password for ALL Server settings & management actions
+		if (sbe.hasPassword() && !sbe.verifyPassword(payload.currentPassword())) {
+			sendActionFeedback(player, false, "Server password required to edit Server settings!");
+			return;
+		}
 
 		Inventory inv = player.getInventory();
 		switch (payload.action()) {
@@ -2106,11 +2236,14 @@ public final class ModNetworking {
 				sendActionFeedback(player, true, sbe.getServerName() + " turned " + (sbe.isPowered() ? "ON" : "OFF"));
 			}
 			case UpdateServerC2SPayload.ACTION_SET_PASSWORD -> {
-				if (sbe.hasPassword() && !sbe.verifyPassword(payload.currentPassword())) {
-					sendActionFeedback(player, false, "Current password required to change or clear Server password!");
-					return;
+				String newPass = payload.textValue() != null ? payload.textValue().trim() : "";
+				sbe.setPassword(newPass);
+				MediaNetworkState.getServerState().revokePasswordSessions(sbe.getServerId());
+				if (sbe.hasPassword()) {
+					MediaNetworkState.getServerState().unlockServerWithPassword(
+							sbe.getServerId(), player.getUUID(), sbe.getPassword()
+					);
 				}
-				sbe.setPassword(payload.textValue());
 				sendNetworkDirectoryToPlayer(player);
 				sendActionFeedback(player, true, sbe.hasPassword()
 						? "Server password updated."
@@ -2152,6 +2285,15 @@ public final class ModNetworking {
 				if (payload.targetDeviceId().isPresent()) {
 					var res = MediaNetworkState.getServerState().deleteServerVideo(
 							sbe.getServerId(), payload.targetDeviceId().get()
+					);
+					sendNetworkDirectoryToPlayer(player);
+					sendActionFeedback(player, res.ok(), res.message());
+				}
+			}
+			case UpdateServerC2SPayload.ACTION_SET_VIDEO_PUBLISHED -> {
+				if (payload.targetDeviceId().isPresent()) {
+					var res = MediaNetworkState.getServerState().setVideoPublished(
+							sbe.getServerId(), payload.targetDeviceId().get(), payload.invSlot() != 0
 					);
 					sendNetworkDirectoryToPlayer(player);
 					sendActionFeedback(player, res.ok(), res.message());
@@ -2278,11 +2420,55 @@ public final class ModNetworking {
 		}
 	}
 
+	private static void handleServerLibraryAction(ServerPlayer player, ServerLibraryActionC2SPayload payload) {
+		MediaNetworkState net = MediaNetworkState.getServerState();
+		var srv = net.getServer(payload.serverId());
+		if (srv == null) {
+			sendActionFeedback(player, false, "Server not found.");
+			return;
+		}
+		if (payload.action() == ServerLibraryActionC2SPayload.ACTION_UNLOCK_LIBRARY) {
+			if (net.unlockServerWithPassword(payload.serverId(), player.getUUID(), payload.password())) {
+				sendNetworkDirectoryToPlayer(player);
+				sendActionFeedback(player, true, "Server Library unlocked!");
+			} else {
+				sendActionFeedback(player, false, "Incorrect Server password!");
+			}
+			return;
+		}
+		if (payload.action() == ServerLibraryActionC2SPayload.ACTION_PUBLISH_VIDEO
+				|| payload.action() == ServerLibraryActionC2SPayload.ACTION_UNPUBLISH_VIDEO) {
+			if (!srv.powered) {
+				sendActionFeedback(player, false, srv.name + " is turned OFF.");
+				return;
+			}
+			boolean hasAccess = srv.isOwner(player.getUUID())
+					|| (payload.deviceId().isPresent() && net.hasDeviceAccess(payload.serverId(), payload.deviceId().get()));
+			if (!hasAccess) {
+				sendActionFeedback(player, false, "Only users with access to " + srv.name + " can publish videos!");
+				return;
+			}
+			if (srv.hasPassword
+					&& !net.hasLibraryUnlocked(payload.serverId(), player.getUUID())
+					&& !srv.verifyPassword(payload.password())) {
+				sendActionFeedback(player, false, "Server password required to publish or unpublish videos!");
+				return;
+			}
+			if (payload.mediaId().isEmpty()) {
+				sendActionFeedback(player, false, "No video selected.");
+				return;
+			}
+			boolean publish = payload.action() == ServerLibraryActionC2SPayload.ACTION_PUBLISH_VIDEO;
+			var res = net.setVideoPublished(payload.serverId(), payload.mediaId().get(), publish);
+			sendNetworkDirectoryToPlayer(player);
+			sendActionFeedback(player, res.ok(), res.message());
+		}
+	}
+
 	private static void handleUpdateWap(ServerPlayer player, UpdateWapC2SPayload payload) {
 		if (!(player.level() instanceof ServerLevel sl)) return;
 		if (player.position().distanceToSqr(Vec3.atCenterOf(payload.pos())) > 144.0) return;
 		if (!(sl.getBlockEntity(payload.pos()) instanceof WirelessAccessPointBlockEntity wbe)) return;
-		com.flopper.mediacraft.village.AdvancedVillageManager.onPlayerAttemptModifyMediaBlock(player, payload.pos());
 
 		ItemStack cur = wbe.getInsertedInternetModule();
 		Inventory inv = player.getInventory();

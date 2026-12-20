@@ -25,19 +25,26 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Management console for a placed MediaCraft Server (or linked square/rectangle cluster):
- * - Rename Server, Toggle Power (ON/OFF), Set/Clear Connection Password
- * - Pick Network Module & matching-tier Video/Audio Modules via Module Picker
+ * Management console for a placed MediaCraft Server (or linked square/rectangle/wired cluster):
+ * - Enforces Server Password to unlock and edit ANY Server settings
+ * - Opens Public Mode Video Browser or Private Server Library (Owners can always view their own Server)
+ * - Pick Network Module & matching-tier Video/Audio/Hard Drive Modules via Module Picker
  * - Live updates on connection counts, power, and connected/banned devices
  */
 public class ServerScreen extends Screen implements LiveRefreshableScreen {
 	private final BlockPos pos;
 	private EditBox nameBox;
+	private EditBox unlockPasswordBox;
 	private EditBox currentPasswordBox;
 	private EditBox passwordBox;
 	private String savedName = null;
+	private String savedUnlockInput = "";
 	private String savedCurrentPass = "";
 	private String savedPassInput = "";
+	private String unlockedPassword = "";
+	private String pendingUnlockAttempt = null;
+	private String pendingNewPassword = null;
+	private boolean settingsUnlocked = false;
 	private boolean bannedTab = false;
 	private int page = 0;
 	private String statusMessage = "";
@@ -65,10 +72,24 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 		return sbe != null ? ClientNetworkDirectory.getServer(sbe.getServerId()) : null;
 	}
 
+	private boolean isLocalOwner(ServerBlockEntity sbe, ServerEntry entry) {
+		if (minecraft == null || minecraft.player == null) return false;
+		UUID me = minecraft.player.getUUID();
+		if (sbe != null && sbe.isOwner(me)) return true;
+		return entry != null && entry.isOwner(me);
+	}
+
+	private UpdateServerC2SPayload buildPayload(byte action, int invSlot, String textValue, Optional<UUID> targetDeviceId) {
+		return new UpdateServerC2SPayload(pos, action, invSlot, textValue, targetDeviceId, unlockedPassword);
+	}
+
 	@Override
 	protected void init() {
 		if (this.nameBox != null) {
 			this.savedName = this.nameBox.getValue();
+		}
+		if (this.unlockPasswordBox != null) {
+			this.savedUnlockInput = this.unlockPasswordBox.getValue();
 		}
 		if (this.currentPasswordBox != null) {
 			this.savedCurrentPass = this.currentPasswordBox.getValue();
@@ -84,6 +105,53 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 		int cx = this.width / 2;
 		int top = Math.max(8, this.height / 2 - 128);
 
+		boolean lockedNow = sbe != null && sbe.hasPassword();
+		if (!lockedNow) {
+			this.settingsUnlocked = true;
+			this.unlockedPassword = "";
+		}
+
+		// Locked settings gate when Server has a password and user has not unlocked Settings yet
+		if (lockedNow && !settingsUnlocked) {
+			this.nameBox = null;
+			this.currentPasswordBox = null;
+			this.passwordBox = null;
+
+			this.unlockPasswordBox = new EditBox(this.font, cx - 125, top + 92, 160, 20, Component.literal("Server Password"));
+			this.unlockPasswordBox.setMaxLength(32);
+			this.unlockPasswordBox.setValue(savedUnlockInput);
+			this.unlockPasswordBox.setHint(Component.literal("Enter Server password..."));
+			this.addRenderableWidget(this.unlockPasswordBox);
+
+			this.addRenderableWidget(Button.builder(Component.literal("Unlock"), b -> {
+				savedUnlockInput = unlockPasswordBox.getValue();
+				pendingUnlockAttempt = savedUnlockInput;
+				ClientPlayNetworking.send(new UpdateServerC2SPayload(
+						pos, UpdateServerC2SPayload.ACTION_VERIFY_PASSWORD, -1, "", Optional.empty(), savedUnlockInput
+				));
+			}).bounds(cx + 40, top + 92, 85, 20).build());
+
+			this.addRenderableWidget(Button.builder(Component.literal("Public Videos"), b -> {
+				if (minecraft != null && sbe != null) {
+					minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), true, ""));
+				}
+			}).bounds(cx - 125, top + 128, 250, 20).build());
+
+			if (isLocalOwner(sbe, entry)) {
+				this.addRenderableWidget(Button.builder(Component.literal("Owner Library (View All)"), b -> {
+					if (minecraft != null && sbe != null) {
+						minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), false, ""));
+					}
+				}).bounds(cx - 125, top + 154, 250, 20).build());
+			}
+
+			this.addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
+					.bounds(cx - 45, top + 196, 90, 20).build());
+			return;
+		}
+
+		this.unlockPasswordBox = null;
+
 		this.nameBox = new EditBox(this.font, cx - 190, top + 14, 102, 18, Component.literal("Server Name"));
 		this.nameBox.setMaxLength(32);
 		this.nameBox.setValue(savedName != null ? savedName : (sbe != null ? sbe.getServerName() : "Server-01"));
@@ -91,16 +159,16 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 		this.addRenderableWidget(Button.builder(Component.literal("Rename"), b -> {
 			savedName = nameBox.getValue();
-			ClientPlayNetworking.send(new UpdateServerC2SPayload(
-					pos, UpdateServerC2SPayload.ACTION_RENAME, -1, savedName, Optional.empty()
+			ClientPlayNetworking.send(buildPayload(
+					UpdateServerC2SPayload.ACTION_RENAME, -1, savedName, Optional.empty()
 			));
 		}).bounds(cx - 84, top + 14, 48, 18).build());
 
 		boolean isOn = sbe == null || sbe.isPowered();
 		this.addRenderableWidget(Button.builder(
 				Component.literal(isOn ? "Power:ON" : "Power:OFF"),
-				b -> ClientPlayNetworking.send(new UpdateServerC2SPayload(
-						pos, UpdateServerC2SPayload.ACTION_TOGGLE_POWER, -1, "", Optional.empty()
+				b -> ClientPlayNetworking.send(buildPayload(
+						UpdateServerC2SPayload.ACTION_TOGGLE_POWER, -1, "", Optional.empty()
 				))
 		).bounds(cx - 34, top + 14, 62, 18).build());
 
@@ -113,18 +181,17 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				}
 		).bounds(cx + 30, top + 14, 64, 18).build());
 
-		this.addRenderableWidget(Button.builder(Component.literal("Storage"), b -> {
+		this.addRenderableWidget(Button.builder(Component.literal("Library"), b -> {
 			if (minecraft != null && sbe != null) {
-				minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId()));
+				minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), false, unlockedPassword));
 			}
 		}).bounds(cx + 96, top + 14, 94, 18).build());
 
 		// Password row (requires Current Password when Server already has one set)
-		boolean lockedNow = sbe != null && sbe.hasPassword();
 		if (lockedNow) {
 			this.currentPasswordBox = new EditBox(this.font, cx - 190, top + 36, 98, 18, Component.literal("Current Pass"));
 			this.currentPasswordBox.setMaxLength(32);
-			this.currentPasswordBox.setValue(savedCurrentPass);
+			this.currentPasswordBox.setValue(savedCurrentPass.isEmpty() ? unlockedPassword : savedCurrentPass);
 			this.currentPasswordBox.setHint(Component.literal("Current pass..."));
 			this.addRenderableWidget(this.currentPasswordBox);
 
@@ -137,6 +204,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			this.addRenderableWidget(Button.builder(Component.literal("Change Pass"), b -> {
 				savedCurrentPass = currentPasswordBox.getValue();
 				savedPassInput = passwordBox.getValue();
+				pendingNewPassword = savedPassInput.trim();
 				ClientPlayNetworking.send(new UpdateServerC2SPayload(
 						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, savedPassInput, Optional.empty(), savedCurrentPass
 				));
@@ -146,6 +214,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				savedCurrentPass = currentPasswordBox.getValue();
 				passwordBox.setValue("");
 				savedPassInput = "";
+				pendingNewPassword = "";
 				ClientPlayNetworking.send(new UpdateServerC2SPayload(
 						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, "", Optional.empty(), savedCurrentPass
 				));
@@ -160,6 +229,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 			this.addRenderableWidget(Button.builder(Component.literal("Set Password"), b -> {
 				savedPassInput = passwordBox.getValue();
+				pendingNewPassword = savedPassInput.trim();
 				ClientPlayNetworking.send(new UpdateServerC2SPayload(
 						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, savedPassInput, Optional.empty(), ""
 				));
@@ -168,6 +238,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			this.addRenderableWidget(Button.builder(Component.literal("Clear Pass"), b -> {
 				passwordBox.setValue("");
 				savedPassInput = "";
+				pendingNewPassword = "";
 				ClientPlayNetworking.send(new UpdateServerC2SPayload(
 						pos, UpdateServerC2SPayload.ACTION_SET_PASSWORD, -1, "", Optional.empty(), ""
 				));
@@ -208,14 +279,14 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 				UUID devId = dev.deviceId;
 				this.addRenderableWidget(Button.builder(Component.literal("Disc"), b -> {
-					ClientPlayNetworking.send(new UpdateServerC2SPayload(
-							pos, UpdateServerC2SPayload.ACTION_DISCONNECT_DEVICE, -1, "", Optional.of(devId)
+					ClientPlayNetworking.send(buildPayload(
+							UpdateServerC2SPayload.ACTION_DISCONNECT_DEVICE, -1, "", Optional.of(devId)
 					));
 				}).bounds(cx + 54, ry, 64, 18).build());
 
 				this.addRenderableWidget(Button.builder(Component.literal("Ban"), b -> {
-					ClientPlayNetworking.send(new UpdateServerC2SPayload(
-							pos, UpdateServerC2SPayload.ACTION_BAN_DEVICE, -1,
+					ClientPlayNetworking.send(buildPayload(
+							UpdateServerC2SPayload.ACTION_BAN_DEVICE, -1,
 							dev.label != null ? dev.label : "Device", Optional.of(devId)
 					));
 				}).bounds(cx + 122, ry, 68, 18).build());
@@ -238,8 +309,8 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				this.addRenderableWidget(Button.builder(Component.literal(label), b -> {})
 						.bounds(cx - 190, ry, 290, 18).build());
 				this.addRenderableWidget(Button.builder(Component.literal("Unban"), b -> {
-					ClientPlayNetworking.send(new UpdateServerC2SPayload(
-							pos, UpdateServerC2SPayload.ACTION_UNBAN_DEVICE, -1, "", Optional.of(devId)
+					ClientPlayNetworking.send(buildPayload(
+							UpdateServerC2SPayload.ACTION_UNBAN_DEVICE, -1, "", Optional.of(devId)
 					));
 				}).bounds(cx + 104, ry, 86, 18).build());
 			}
@@ -308,7 +379,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				},
 				null,
 				null,
-				slot -> ClientPlayNetworking.send(new UpdateServerC2SPayload(pos, action, slot, "", Optional.empty()))
+				slot -> ClientPlayNetworking.send(buildPayload(action, slot, "", Optional.empty()))
 		));
 	}
 
@@ -322,6 +393,22 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 	@Override
 	public void onLiveNetworkUpdate(@Nullable Boolean actionOk, @Nullable String feedbackMessage) {
+		if (pendingUnlockAttempt != null && Boolean.TRUE.equals(actionOk)) {
+			this.unlockedPassword = pendingUnlockAttempt;
+			this.savedCurrentPass = pendingUnlockAttempt;
+			this.settingsUnlocked = true;
+			this.pendingUnlockAttempt = null;
+		} else if (pendingUnlockAttempt != null && Boolean.FALSE.equals(actionOk)) {
+			this.pendingUnlockAttempt = null;
+		}
+		if (pendingNewPassword != null && Boolean.TRUE.equals(actionOk)) {
+			this.unlockedPassword = pendingNewPassword;
+			this.savedCurrentPass = pendingNewPassword;
+			this.settingsUnlocked = true;
+			this.pendingNewPassword = null;
+		} else if (pendingNewPassword != null && Boolean.FALSE.equals(actionOk)) {
+			this.pendingNewPassword = null;
+		}
 		if (feedbackMessage != null && !feedbackMessage.isBlank()) {
 			this.statusMessage = feedbackMessage;
 			this.statusError = Boolean.FALSE.equals(actionOk);
@@ -338,6 +425,25 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 		ServerBlockEntity sbe = getServerBe();
 		ServerEntry entry = getEntry(sbe);
+
+		String ownerStr = (sbe != null && !sbe.getOwnerName().isEmpty())
+				? sbe.getOwnerName()
+				: (entry != null && entry.ownerName != null && !entry.ownerName.isEmpty() ? entry.ownerName : "Unowned");
+
+		if (sbe != null && sbe.hasPassword() && !settingsUnlocked) {
+			gui.centeredText(this.font, "MediaCraft Server: " + sbe.getServerName(), cx, top + 12, 0xFFFFFFFF);
+			gui.centeredText(this.font, "Owner: " + ownerStr, cx, top + 28, 0xFF88DDFF);
+			gui.centeredText(this.font, "Settings Locked", cx, top + 56, 0xFFFFCC66);
+			gui.centeredText(this.font, "Enter Server Password to Edit Settings or Publish", cx, top + 70, 0xFFCCCCCC);
+			if (isLocalOwner(sbe, entry)) {
+				gui.centeredText(this.font, "(You own this Server — view access available below)", cx, top + 178, 0xFF88FFAA);
+			}
+			if (!statusMessage.isEmpty()) {
+				gui.centeredText(this.font, statusMessage, cx, top + 225, statusError ? 0xFFFF6666 : 0xFFAAFFAA);
+			}
+			return;
+		}
+
 		Optional<InternetQualityTier> nt = sbe != null ? sbe.getNetworkTier() : Optional.empty();
 		Optional<VideoQualityTier> vt = sbe != null ? sbe.getVideoTier() : Optional.empty();
 		Optional<AudioQualityTier> at = sbe != null ? sbe.getAudioTier() : Optional.empty();
@@ -380,7 +486,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				+ " | Pass:" + (locked ? "LOCK" : "Open");
 		gui.centeredText(this.font, modStr, cx, top + 92, locked ? 0xFFFFCC66 : 0xFFAAFFAA);
 
-		String listTitle = bannedTab ? "Banned Devices:" : "Connected Devices:";
+		String listTitle = (bannedTab ? "Banned Devices:" : "Connected Devices:") + "  (Owner: " + ownerStr + ")";
 		gui.text(this.font, listTitle, cx - 190, top + 104, 0xFFFFDD88);
 
 		if (!statusMessage.isEmpty()) {

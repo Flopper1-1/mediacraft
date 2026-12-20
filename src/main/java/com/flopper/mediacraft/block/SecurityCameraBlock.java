@@ -41,11 +41,22 @@ public class SecurityCameraBlock extends BaseEntityBlock {
 	private static final VoxelShape SHAPE_WEST = Block.box(6.0, 4.0, 4.0, 16.0, 12.0, 12.0);
 	private static final VoxelShape SHAPE_EAST = Block.box(0.0, 4.0, 4.0, 10.0, 12.0, 12.0);
 
+	private final boolean panoramic;
+
 	public SecurityCameraBlock(Properties properties) {
+		this(properties, false);
+	}
+
+	public SecurityCameraBlock(Properties properties, boolean panoramic) {
 		super(properties);
+		this.panoramic = panoramic;
 		this.registerDefaultState(this.stateDefinition.any()
 				.setValue(FACING, Direction.NORTH)
 				.setValue(FACE, AttachFace.WALL));
+	}
+
+	public boolean isPanoramic() {
+		return panoramic;
 	}
 
 	@Override

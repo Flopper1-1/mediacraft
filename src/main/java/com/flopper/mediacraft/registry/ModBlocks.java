@@ -20,6 +20,9 @@ public final class ModBlocks {
 	public static final Block SECURITY_CAMERA = register("security_camera",
 			p -> new SecurityCameraBlock(p.strength(1.5F).sound(SoundType.METAL).noOcclusion()));
 
+	public static final Block CAMERA_360 = register("camera_360",
+			p -> new SecurityCameraBlock(p.strength(1.5F).sound(SoundType.METAL).noOcclusion(), true));
+
 	public static final Block MONITOR = register("monitor",
 			p -> new MonitorBlock(p.strength(2.0F).sound(SoundType.METAL)));
 

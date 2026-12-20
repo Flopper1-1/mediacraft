@@ -2,6 +2,7 @@ package com.flopper.mediacraft.network;
 
 import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
 import com.flopper.mediacraft.media.McavContainer;
+import com.flopper.mediacraft.media.PanoramaProjector;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -111,11 +112,14 @@ public final class ServerCrossDimCameraRenderer {
 			}
 
 			LAST_RENDER_MS.put(key, now);
-			int[] pixels = renderFromServerLevel(camLevel, cam);
-			byte[] jpeg = encodeJpeg(pixels, W, H, 0.65f);
+			boolean pano = cam.isPanoramic();
+			int outW = pano ? PanoramaProjector.PANO_W : W;
+			int outH = pano ? PanoramaProjector.PANO_H : H;
+			int[] pixels = pano ? renderPanoramaFromServerLevel(camLevel, cam, outW, outH) : renderFromServerLevel(camLevel, cam);
+			byte[] jpeg = encodeJpeg(pixels, outW, outH, 0.65f);
 			if (jpeg != null && jpeg.length > 0) {
 				Identifier monDimId = Identifier.parse(mon.dimId);
-				ModNetworking.sendLiveFrameToPlayers(viewers, mon.pos(), monDimId, W, H, jpeg);
+				ModNetworking.sendLiveFrameToPlayers(viewers, mon.pos(), monDimId, outW, outH, jpeg);
 			}
 		}
 	}
@@ -213,6 +217,89 @@ public final class ServerCrossDimCameraRenderer {
 			}
 		}
 		return McavContainer.scaleArgbBilinear(pixels, W, H, W, H);
+	}
+
+	private static int[] renderPanoramaFromServerLevel(ServerLevel level, SecurityCameraBlockEntity cam, int outW, int outH) {
+		int[] pixels = new int[outW * outH];
+		float[] depthBuf = new float[outW * outH];
+		Direction facing = cam.getFacing();
+		float baseYaw = switch (facing) {
+			case SOUTH -> 0.0f;
+			case WEST -> 90.0f;
+			case NORTH -> 180.0f;
+			case EAST -> -90.0f;
+			default -> 0.0f;
+		};
+		double centerYawRad = Math.toRadians(baseYaw + cam.getYawOffset());
+		double pitchBiasRad = Math.toRadians(Math.max(-30.0f, Math.min(30.0f, cam.getPitch())));
+		double vSpanRad = Math.toRadians(68.0);
+
+		AttachFace face = cam.getAttachFace();
+		double yBias = face == AttachFace.CEILING ? -0.22 : (face == AttachFace.FLOOR ? 0.22 : 0.0);
+		double xBias = face == AttachFace.WALL ? facing.getStepX() * 0.25 : 0.0;
+		double zBias = face == AttachFace.WALL ? facing.getStepZ() * 0.25 : 0.0;
+		Vec3 origin = Vec3.atCenterOf(cam.getBlockPos()).add(xBias, yBias, zBias);
+
+		String dim = level.dimension().identifier().toString();
+		boolean nether = dim.contains("nether");
+		boolean end = dim.contains("the_end");
+		long dayTime = level.getDefaultClockTime() % 24000L;
+		float sunFactor = nether ? 0.55f : (end ? 0.35f
+				: (dayTime < 12000L ? 1.0f : (dayTime < 13500L ? 0.45f : (dayTime > 22500L ? 0.55f : 0.16f))));
+
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+		int camX = cam.getBlockPos().getX();
+		int camY = cam.getBlockPos().getY();
+		int camZ = cam.getBlockPos().getZ();
+
+		for (int py = 0; py < outH; py++) {
+			double ny = 1.0 - 2.0 * (py + 0.5) / outH;
+			double phi = ny * (vSpanRad * 0.5) - pitchBiasRad;
+			double cosPhi = Math.cos(phi);
+			double dy = Math.sin(phi);
+			for (int px = 0; px < outW; px++) {
+				double theta = ((px + 0.5) / outW - 0.5) * (Math.PI * 2.0) + centerYawRad;
+				double dx = -Math.sin(theta) * cosPhi;
+				double dz = Math.cos(theta) * cosPhi;
+				traceRay(level, origin, dx, dy, dz,
+						camX, camY, camZ, mpos, pixels, depthBuf, py * outW + px, ny, sunFactor, nether, end);
+			}
+		}
+
+		AABB box = AABB.ofSize(origin, MAX_DIST * 2.0, MAX_DIST * 2.0, MAX_DIST * 2.0);
+		List<Entity> entities = level.getEntities((Entity) null, box, e -> e instanceof LivingEntity);
+		for (Entity ent : entities) {
+			Vec3 rel = ent.position().add(0, ent.getBbHeight() * 0.5, 0).subtract(origin);
+			double horiz = Math.sqrt(rel.x * rel.x + rel.z * rel.z);
+			double dist = Math.sqrt(horiz * horiz + rel.y * rel.y);
+			if (dist <= 0.7 || dist > MAX_DIST) continue;
+			double az = Math.atan2(-rel.x, rel.z) - centerYawRad;
+			while (az > Math.PI) az -= Math.PI * 2.0;
+			while (az < -Math.PI) az += Math.PI * 2.0;
+			double elev = Math.atan2(rel.y, Math.max(0.01, horiz)) + pitchBiasRad;
+			if (Math.abs(elev) > vSpanRad * 0.6) continue;
+			int cx = (int) ((az / (Math.PI * 2.0) + 0.5) * outW);
+			int cy = (int) ((0.5 - elev / vSpanRad) * outH);
+			int boxHalfW = Math.max(2, (int) (ent.getBbWidth() * 0.4 * outW / (dist * Math.PI * 2.0)));
+			int boxHalfH = Math.max(3, (int) (ent.getBbHeight() * 0.45 * outH / (dist * vSpanRad)));
+			int baseColor = ent instanceof Player ? 0xFF4FB8FF : (ent instanceof Monster ? 0xFFE84A4A : 0xFF58D96C);
+			int headColor = ent instanceof Player ? 0xFFFFCC99 : (ent instanceof Monster ? 0xFFFF7766 : 0xFF99EE88);
+			for (int dy = -boxHalfH; dy <= boxHalfH; dy++) {
+				int y = cy + dy;
+				if (y < 0 || y >= outH) continue;
+				boolean isHead = dy < -boxHalfH / 3;
+				for (int dx = -boxHalfW; dx <= boxHalfW; dx++) {
+					int x = Math.floorMod(cx + dx, outW);
+					int idx = y * outW + x;
+					if ((float) dist < depthBuf[idx]) {
+						depthBuf[idx] = (float) dist;
+						pixels[idx] = isHead ? headColor : baseColor;
+					}
+				}
+			}
+		}
+		PanoramaProjector.stampPanoramaCompass(pixels, outW, outH, cam.isRecording());
+		return pixels;
 	}
 
 	private static void traceRay(

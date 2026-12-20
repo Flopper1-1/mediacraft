@@ -17,10 +17,6 @@ import com.flopper.mediacraft.registry.ModBlocks;
 import com.flopper.mediacraft.registry.ModEntities;
 import com.flopper.mediacraft.registry.ModItems;
 import com.flopper.mediacraft.registry.ModSounds;
-import com.flopper.mediacraft.registry.ModVillagers;
-import com.flopper.mediacraft.village.AdvancedVillageManager;
-import com.flopper.mediacraft.village.AdvancedVillageState;
-import com.flopper.mediacraft.worldgen.ModStructures;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -49,18 +45,13 @@ public class MediaCraftMod implements ModInitializer {
 		ModBlockEntities.initialize();
 		ModEntities.initialize();
 		ModItems.initialize();
-		ModVillagers.init();
-		ModStructures.initialize();
 		BodycamSmithingRecipe.initialize();
 		ModNetworking.initialize();
-		AdvancedVillageManager.registerEvents();
 
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			PLAYER_LAST_DIM.clear();
 			MediaNetworkState state = MediaNetworkState.getServerState();
 			state.loadForWorld(server.getWorldPath(LevelResource.ROOT));
-			AdvancedVillageState.get().loadForWorld(server.getWorldPath(LevelResource.ROOT));
-			AdvancedVillageManager.clearRuntimeTrackers();
 			state.setOnChangeCallback(() -> ModNetworking.scheduleNetworkDirectorySync());
 			for (ServerBlockEntity sbe : ServerBlockEntity.getLoadedServers()) {
 				if (sbe.isController()) sbe.pushToServerRegistry();
@@ -83,9 +74,6 @@ public class MediaCraftMod implements ModInitializer {
 			state.setOnChangeCallback(null);
 			state.saveToDisk();
 			state.clearMemory();
-			AdvancedVillageState.get().saveToDisk();
-			AdvancedVillageState.get().clearMemory();
-			AdvancedVillageManager.clearRuntimeTrackers();
 			SecurityCameraChunkManager.releaseAll(server);
 			ServerCrossDimCameraRenderer.clear();
 		});
@@ -102,7 +90,6 @@ public class MediaCraftMod implements ModInitializer {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			ModNetworking.flushScheduledNetworkSync(server);
 			ServerCrossDimCameraRenderer.tick(server);
-			AdvancedVillageManager.tick(server);
 
 			for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
 				Identifier curDim = sp.level().dimension().identifier();

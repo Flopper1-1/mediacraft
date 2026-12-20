@@ -171,7 +171,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 			}
 			if (minecraft != null) {
 				minecraft.gui.setScreen(ServerVideoBrowserScreen.forMonitor(
-						this, controllerPos, cur.getLinkedServerId().get(), !cur.getInsertedFlashDrive().isEmpty()
+						this, controllerPos, cur.getLinkedServerId().get(), cur.getDeviceId(), !cur.getInsertedFlashDrive().isEmpty()
 				));
 			}
 		}).bounds(cx + 100, top + 128, 90, 18).build());
@@ -209,7 +209,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 			} else {
 				suffix = " [Need Net/Wire]";
 			}
-			String label = "Cam: " + dimShort + cam.name + suffix;
+			String label = (cam.panoramic ? "360°: " : "Cam: ") + dimShort + cam.name + suffix;
 			int bx = (i % 2 == 0) ? (cx - 190) : (cx + 5);
 			int by = rowY + (i / 2) * 20;
 			BlockPos camPos = cam.pos();

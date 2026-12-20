@@ -17,7 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Authoritative world-scoped MediaCraft network registry tracking Servers, Wireless Access Points,
@@ -49,23 +51,32 @@ public final class MediaNetworkState {
 		public UUID mediaId;
 		public String title;
 		public String ownerName;
+		public String ownerUuid = "";
 		public long durationMs;
 		public String videoTierId;
 		public String audioTierId;
 		public long createdAt;
+		public boolean published = false;
 
 		public ServerVideoEntry() {
 		}
 
 		public ServerVideoEntry(UUID mediaId, String title, String ownerName, long durationMs,
 				VideoQualityTier videoTier, AudioQualityTier audioTier, long createdAt) {
+			this(mediaId, title, ownerName, null, durationMs, videoTier, audioTier, createdAt, false);
+		}
+
+		public ServerVideoEntry(UUID mediaId, String title, String ownerName, UUID ownerUuid, long durationMs,
+				VideoQualityTier videoTier, AudioQualityTier audioTier, long createdAt, boolean published) {
 			this.mediaId = mediaId;
 			this.title = title;
 			this.ownerName = ownerName;
+			this.ownerUuid = ownerUuid != null ? ownerUuid.toString() : "";
 			this.durationMs = Math.max(200L, durationMs);
 			this.videoTierId = videoTier != null ? videoTier.getId() : VideoQualityTier.COPPER.getId();
 			this.audioTierId = audioTier != null ? audioTier.getId() : null;
 			this.createdAt = createdAt;
+			this.published = published;
 		}
 
 		public VideoQualityTier videoTier() {
@@ -95,6 +106,9 @@ public final class MediaNetworkState {
 		public boolean powered = true;
 		public String password = "";
 		public boolean hasPassword = false;
+		public String ownerUuid = "";
+		public String ownerName = "";
+		public boolean libraryUnlockedForViewer = false;
 		public Map<String, ConnectedDevice> connectedDevices = new LinkedHashMap<>();
 		public Map<String, String> bannedDevices = new LinkedHashMap<>();
 		public List<ServerVideoEntry> storedVideos = new ArrayList<>();
@@ -175,15 +189,43 @@ public final class MediaNetworkState {
 			return t == null ? 0 : t.getMaxServerDevices(effectiveServerCount());
 		}
 
+		public boolean isOwner(UUID playerUuid) {
+			return playerUuid != null && ownerUuid != null && !ownerUuid.isBlank()
+					&& ownerUuid.equals(playerUuid.toString());
+		}
+
+		public boolean verifyPassword(String supplied) {
+			if (!hasPassword && (password == null || password.isEmpty())) {
+				return true;
+			}
+			String expected = password != null ? password : "";
+			return expected.equals(supplied != null ? supplied : "");
+		}
+
 		public ServerEntry copyForClient() {
+			return copyForClient(false, false);
+		}
+
+		public ServerEntry copyForClient(boolean viewerIsOwner, boolean viewerUnlocked) {
 			ServerEntry copy = new ServerEntry(
 					serverId, pos(), dimId, name, networkTier(), hasVideoModule, hasAudioModule,
 					effectiveServerCount(), clusterSizeLabel, powered, "", hardDriveTier(), autoDeleteOldest
 			);
 			copy.hasPassword = this.hasPassword || (this.password != null && !this.password.isEmpty());
+			copy.ownerUuid = this.ownerUuid != null ? this.ownerUuid : "";
+			copy.ownerName = this.ownerName != null ? this.ownerName : "";
+			copy.libraryUnlockedForViewer = !copy.hasPassword || viewerUnlocked;
 			copy.connectedDevices = new LinkedHashMap<>(this.connectedDevices);
 			copy.bannedDevices = new LinkedHashMap<>(this.bannedDevices);
-			copy.storedVideos = this.storedVideos != null ? new ArrayList<>(this.storedVideos) : new ArrayList<>();
+			copy.storedVideos = new ArrayList<>();
+			if (this.storedVideos != null) {
+				boolean canSeePrivate = viewerIsOwner || copy.libraryUnlockedForViewer;
+				for (ServerVideoEntry v : this.storedVideos) {
+					if (canSeePrivate || v.published) {
+						copy.storedVideos.add(v);
+					}
+				}
+			}
 			return copy;
 		}
 	}
@@ -223,17 +265,23 @@ public final class MediaNetworkState {
 		public float zoom;
 		public String serverId;
 		public String manufacturerId = "";
+		public boolean panoramic = false;
 
 		public CameraEntry() {
 		}
 
 		public CameraEntry(BlockPos pos, String dimId, String name, boolean active,
 				float yawOffset, float pitch, float zoom, UUID serverId) {
-			this(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, "");
+			this(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, "", false);
 		}
 
 		public CameraEntry(BlockPos pos, String dimId, String name, boolean active,
 				float yawOffset, float pitch, float zoom, UUID serverId, String manufacturerId) {
+			this(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, manufacturerId, false);
+		}
+
+		public CameraEntry(BlockPos pos, String dimId, String name, boolean active,
+				float yawOffset, float pitch, float zoom, UUID serverId, String manufacturerId, boolean panoramic) {
 			this.x = pos.getX();
 			this.y = pos.getY();
 			this.z = pos.getZ();
@@ -245,6 +293,7 @@ public final class MediaNetworkState {
 			this.zoom = zoom;
 			this.serverId = serverId != null ? serverId.toString() : null;
 			this.manufacturerId = manufacturerId != null ? manufacturerId : "";
+			this.panoramic = panoramic;
 		}
 
 		public BlockPos pos() {
@@ -339,6 +388,7 @@ public final class MediaNetworkState {
 	}
 
 	private SnapshotData data = new SnapshotData();
+	private final Map<String, Set<UUID>> unlockedLibraryPlayers = new ConcurrentHashMap<>();
 	private Path backingFile = null;
 	private volatile Runnable onChangeCallback = null;
 
@@ -359,6 +409,7 @@ public final class MediaNetworkState {
 
 	public synchronized void loadForWorld(Path worldRoot) {
 		this.data = new SnapshotData();
+		this.unlockedLibraryPlayers.clear();
 		this.backingFile = worldRoot != null ? worldRoot.resolve("mediacraft").resolve("network_state.json") : null;
 		if (backingFile != null && Files.isRegularFile(backingFile)) {
 			try {
@@ -377,6 +428,7 @@ public final class MediaNetworkState {
 
 	public synchronized void clearMemory() {
 		this.data = new SnapshotData();
+		this.unlockedLibraryPlayers.clear();
 		this.backingFile = null;
 	}
 
@@ -401,14 +453,54 @@ public final class MediaNetworkState {
 	}
 
 	public synchronized String toClientSnapshotJson() {
+		return toClientSnapshotJsonForPlayer(null);
+	}
+
+	public synchronized String toClientSnapshotJsonForPlayer(UUID viewerUuid) {
 		SnapshotData safe = new SnapshotData();
 		for (Map.Entry<String, ServerEntry> e : data.servers.entrySet()) {
-			safe.servers.put(e.getKey(), e.getValue().copyForClient());
+			ServerEntry srv = e.getValue();
+			boolean isOwner = viewerUuid != null && srv.isOwner(viewerUuid);
+			boolean unlocked = viewerUuid != null && hasLibraryUnlocked(srv.serverId, viewerUuid);
+			safe.servers.put(e.getKey(), srv.copyForClient(isOwner, unlocked));
 		}
 		safe.waps = data.waps;
 		safe.cameras = data.cameras;
 		safe.monitors = data.monitors;
 		return COMPACT_GSON.toJson(safe);
+	}
+
+	public synchronized boolean unlockServerWithPassword(UUID serverId, UUID playerUuid, String suppliedPassword) {
+		if (serverId == null || playerUuid == null) return false;
+		ServerEntry srv = data.servers.get(serverId.toString());
+		if (srv == null) return false;
+		if (!srv.verifyPassword(suppliedPassword)) return false;
+		unlockedLibraryPlayers.computeIfAbsent(serverId.toString(), k -> ConcurrentHashMap.newKeySet()).add(playerUuid);
+		return true;
+	}
+
+	public synchronized boolean hasLibraryUnlocked(UUID serverId, UUID playerUuid) {
+		if (serverId == null) return false;
+		ServerEntry srv = data.servers.get(serverId.toString());
+		if (srv == null) return false;
+		if (!srv.hasPassword && (srv.password == null || srv.password.isEmpty())) return true;
+		if (playerUuid == null) return false;
+		Set<UUID> set = unlockedLibraryPlayers.get(serverId.toString());
+		return set != null && set.contains(playerUuid);
+	}
+
+	public synchronized void revokePasswordSessions(UUID serverId) {
+		if (serverId != null) {
+			unlockedLibraryPlayers.remove(serverId.toString());
+		}
+	}
+
+	public synchronized boolean hasDeviceAccess(UUID serverId, UUID deviceId) {
+		if (serverId == null || deviceId == null) return false;
+		ServerEntry srv = data.servers.get(serverId.toString());
+		if (srv == null || !srv.powered) return false;
+		String key = deviceId.toString();
+		return srv.connectedDevices.containsKey(key) && !srv.bannedDevices.containsKey(key);
 	}
 
 	public synchronized void loadFromSnapshotJson(String json) {
@@ -453,12 +545,26 @@ public final class MediaNetworkState {
 			int linkedServerCount, String clusterSizeLabel, boolean powered, String password,
 			HardDriveTier hardDriveTier, boolean autoDeleteOldest
 	) {
+		registerOrUpdateServer(serverId, pos, dimId, name, netTier, hasVideo, hasAudio,
+				linkedServerCount, clusterSizeLabel, powered, password, hardDriveTier, autoDeleteOldest, null, "");
+	}
+
+	public synchronized void registerOrUpdateServer(
+			UUID serverId, BlockPos pos, String dimId, String name,
+			InternetQualityTier netTier, boolean hasVideo, boolean hasAudio,
+			int linkedServerCount, String clusterSizeLabel, boolean powered, String password,
+			HardDriveTier hardDriveTier, boolean autoDeleteOldest, UUID ownerUuid, String ownerName
+	) {
 		if (serverId == null || pos == null || dimId == null) return;
 		ServerEntry existing = data.servers.get(serverId.toString());
 		String safePass = password != null ? password : "";
 		if (existing == null) {
 			existing = new ServerEntry(serverId, pos, dimId, name, netTier, hasVideo, hasAudio,
 					linkedServerCount, clusterSizeLabel, powered, safePass, hardDriveTier, autoDeleteOldest);
+			if (ownerUuid != null) {
+				existing.ownerUuid = ownerUuid.toString();
+				existing.ownerName = ownerName != null ? ownerName : "";
+			}
 			data.servers.put(serverId.toString(), existing);
 		} else {
 			existing.x = pos.getX();
@@ -476,6 +582,10 @@ public final class MediaNetworkState {
 			existing.hasPassword = !safePass.isEmpty();
 			existing.hardDriveTierId = hardDriveTier != null ? hardDriveTier.getId() : null;
 			existing.autoDeleteOldest = autoDeleteOldest;
+			if (ownerUuid != null) {
+				existing.ownerUuid = ownerUuid.toString();
+				existing.ownerName = ownerName != null ? ownerName : "";
+			}
 			if (existing.storedVideos == null) existing.storedVideos = new ArrayList<>();
 			trimConnectedOverCap(existing, netTier);
 		}
@@ -518,7 +628,28 @@ public final class MediaNetworkState {
 		}
 		srv.storedVideos.add(entry);
 		saveToDisk();
-		return new StorageResult(true, "Uploaded \"" + entry.title + "\" to " + srv.name + "!");
+		return new StorageResult(true, "Saved \"" + entry.title + "\" to " + srv.name
+				+ (entry.published ? " (Public)!" : " (Private — Publish manually for Public Mode)."));
+	}
+
+	public synchronized StorageResult setVideoPublished(UUID serverId, UUID mediaId, boolean published) {
+		if (serverId == null || mediaId == null) {
+			return new StorageResult(false, "Invalid server or video.");
+		}
+		ServerEntry srv = data.servers.get(serverId.toString());
+		if (srv == null || srv.storedVideos == null) {
+			return new StorageResult(false, "Server not found.");
+		}
+		for (ServerVideoEntry v : srv.storedVideos) {
+			if (mediaId.equals(v.mediaId)) {
+				v.published = published;
+				saveToDisk();
+				return new StorageResult(true, published
+						? "Published \"" + v.title + "\" to Public Mode!"
+						: "Unpublished \"" + v.title + "\" (Private Library only).");
+			}
+		}
+		return new StorageResult(false, "Video not found on " + srv.name + ".");
 	}
 
 	public synchronized StorageResult deleteServerVideo(UUID serverId, UUID mediaId) {
@@ -733,9 +864,16 @@ public final class MediaNetworkState {
 			BlockPos pos, String dimId, String name, boolean active,
 			float yawOffset, float pitch, float zoom, UUID serverId, String manufacturerId
 	) {
+		registerOrUpdateCamera(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, manufacturerId, false);
+	}
+
+	public synchronized void registerOrUpdateCamera(
+			BlockPos pos, String dimId, String name, boolean active,
+			float yawOffset, float pitch, float zoom, UUID serverId, String manufacturerId, boolean panoramic
+	) {
 		if (pos == null || dimId == null) return;
 		data.cameras.put(blockKey(pos, dimId),
-				new CameraEntry(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, manufacturerId));
+				new CameraEntry(pos, dimId, name, active, yawOffset, pitch, zoom, serverId, manufacturerId, panoramic));
 		saveToDisk();
 	}
 

@@ -1,0 +1,55 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "body": "mediacraft:block/camera_360_body",
+    "visor": "mediacraft:block/camera_360_visor",
+    "particle": "mediacraft:block/camera_360_body"
+  },
+  "elements": [
+    {
+      "from": [5, 0, 5],
+      "to": [11, 2, 11],
+      "faces": {
+        "north": { "texture": "#body" },
+        "south": { "texture": "#body" },
+        "west": { "texture": "#body" },
+        "east": { "texture": "#body" },
+        "up": { "texture": "#body" },
+        "down": { "texture": "#body" }
+      }
+    },
+    {
+      "from": [6.5, 2, 6.5],
+      "to": [9.5, 4.5, 9.5],
+      "faces": {
+        "north": { "texture": "#body" },
+        "south": { "texture": "#body" },
+        "west": { "texture": "#body" },
+        "east": { "texture": "#body" }
+      }
+    },
+    {
+      "from": [4.5, 4.5, 4.5],
+      "to": [11.5, 8.5, 11.5],
+      "faces": {
+        "north": { "texture": "#visor" },
+        "south": { "texture": "#visor" },
+        "west": { "texture": "#visor" },
+        "east": { "texture": "#visor" },
+        "up": { "texture": "#body" },
+        "down": { "texture": "#body" }
+      }
+    },
+    {
+      "from": [5.5, 8.5, 5.5],
+      "to": [10.5, 10, 10.5],
+      "faces": {
+        "north": { "texture": "#body" },
+        "south": { "texture": "#body" },
+        "west": { "texture": "#body" },
+        "east": { "texture": "#body" },
+        "up": { "texture": "#body" }
+      }
+    }
+  ]
+}
