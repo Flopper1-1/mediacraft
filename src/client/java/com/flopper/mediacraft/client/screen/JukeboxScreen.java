@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
 
 /**
- * Jukebox control screen opened via Shift+Right-Click when a disc is inserted:
+ * Jukebox control screen opened via Shift+Right-Click:
  * - Toggle Loop ON/OFF (works for both Vanilla Music Discs and Custom Audio Disks)
  * - Switch active track on multi-track Custom Audio Disks
  * - Start/Stop live Jukebox recording (requires Audio Upgrade Module in inventory)

@@ -10,3 +10,5 @@ logs/
 .vscode/
 .DS_Store
 Thumbs.db
+tools/playtester/artifacts/
+tools/playtester/__pycache__/

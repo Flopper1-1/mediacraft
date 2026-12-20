@@ -1,6 +1,7 @@
 package com.flopper.mediacraft.block;
 
 import com.flopper.mediacraft.core.ManufacturerIdHelper;
+import com.flopper.mediacraft.core.SecurityCameraHelper;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.network.SecurityCameraChunkManager;
 import com.flopper.mediacraft.registry.ModBlockEntities;
@@ -48,8 +49,13 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 	private boolean recordAudio16kbps = false;
 	private boolean recording = false;
 
+	public static String defaultCameraName(boolean panoramic) {
+		return SecurityCameraHelper.defaultCameraName(panoramic);
+	}
+
 	public SecurityCameraBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlockEntities.SECURITY_CAMERA, pos, state);
+		this.cameraName = defaultCameraName(state.getBlock() instanceof SecurityCameraBlock scb && scb.isPanoramic());
 		LOADED_CAMERAS.add(this);
 	}
 
@@ -175,7 +181,7 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 			boolean recording
 	) {
 		boolean pano = isPanoramic();
-		this.cameraName = (name == null || name.isBlank()) ? (pano ? "CAM-360" : "CAM-01") : name.trim().substring(0, Math.min(24, name.trim().length()));
+		this.cameraName = (name == null || name.isBlank()) ? defaultCameraName(pano) : name.trim().substring(0, Math.min(24, name.trim().length()));
 		this.yawOffset = pano
 				? Math.max(-180.0f, Math.min(180.0f, yawOffset))
 				: Math.max(-90.0f, Math.min(90.0f, yawOffset));
@@ -255,7 +261,7 @@ public class SecurityCameraBlockEntity extends BlockEntity {
 		this.deviceId = input.read("DeviceId", UUIDUtil.CODEC).orElseGet(UUID::randomUUID);
 		this.manufacturerId = ManufacturerIdHelper.ensureValid(input.getStringOr("ManufacturerId", ""));
 		this.linkedServerId = input.read("LinkedServer", UUIDUtil.CODEC);
-		this.cameraName = input.getStringOr("CameraName", "CAM-01");
+		this.cameraName = input.getStringOr("CameraName", defaultCameraName(isPanoramic()));
 		this.yawOffset = input.getFloatOr("YawOffset", 0.0f);
 		this.pitch = input.getFloatOr("Pitch", -15.0f);
 		this.active = input.getBooleanOr("Active", true);

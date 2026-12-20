@@ -120,7 +120,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			this.unlockPasswordBox = new EditBox(this.font, cx - 125, top + 92, 160, 20, Component.literal("Server Password"));
 			this.unlockPasswordBox.setMaxLength(32);
 			this.unlockPasswordBox.setValue(savedUnlockInput);
-			this.unlockPasswordBox.setHint(Component.literal("Enter Server password..."));
+			this.unlockPasswordBox.setHint(Component.literal("Enter Server Password..."));
 			this.addRenderableWidget(this.unlockPasswordBox);
 
 			this.addRenderableWidget(Button.builder(Component.literal("Unlock"), b -> {
@@ -486,7 +486,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 				+ " | Pass:" + (locked ? "LOCK" : "Open");
 		gui.centeredText(this.font, modStr, cx, top + 92, locked ? 0xFFFFCC66 : 0xFFAAFFAA);
 
-		String listTitle = (bannedTab ? "Banned Devices:" : "Connected Devices:") + "  (Owner: " + ownerStr + ")";
+		String listTitle = (bannedTab ? "Banned Devices:" : "Connected Devices:") + " (Owner: " + ownerStr + ")";
 		gui.text(this.font, listTitle, cx - 190, top + 104, 0xFFFFDD88);
 
 		if (!statusMessage.isEmpty()) {

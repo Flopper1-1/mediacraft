@@ -3,6 +3,7 @@ package com.flopper.mediacraft.client.screen;
 import com.flopper.mediacraft.block.SecurityCameraBlockEntity;
 import com.flopper.mediacraft.client.live.LiveSecurityCameraRenderer;
 import com.flopper.mediacraft.client.network.ClientNetworkDirectory;
+import com.flopper.mediacraft.core.SecurityCameraHelper;
 import com.flopper.mediacraft.item.FlashDriveItem;
 import com.flopper.mediacraft.network.ModNetworking.UpdateSecurityCameraC2SPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -84,7 +85,7 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 		boolean is360 = cam != null && cam.isPanoramic();
 		this.nameBox = new EditBox(this.font, cx - 180, top + 106, 170, 18, Component.literal("Camera Name"));
 		this.nameBox.setMaxLength(24);
-		this.nameBox.setValue(savedName != null ? savedName : (cam != null ? cam.getCameraName() : (is360 ? "CAM-360" : "CAM-01")));
+		this.nameBox.setValue(savedName != null ? savedName : (cam != null ? cam.getCameraName() : SecurityCameraHelper.defaultCameraName(is360)));
 		this.addRenderableWidget(this.nameBox);
 
 		this.addRenderableWidget(Button.builder(
@@ -318,11 +319,13 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 	}
 
 	private void sendUpdate() {
+		SecurityCameraBlockEntity curCam = getCamera();
+		boolean is360 = curCam != null && curCam.isPanoramic();
 		ClientPlayNetworking.send(new UpdateSecurityCameraC2SPayload(
 				camPos,
 				UpdateSecurityCameraC2SPayload.ACTION_UPDATE_SETTINGS,
 				-1,
-				nameBox != null ? nameBox.getValue() : "CAM-01",
+				nameBox != null ? nameBox.getValue() : SecurityCameraHelper.defaultCameraName(is360),
 				yawOffset,
 				pitch,
 				active,

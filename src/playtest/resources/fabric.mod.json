@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "mediacraft-playtest",
+  "version": "1.0.0",
+  "name": "MediaCraft Playtest Bridge (Dev Only)",
+  "description": "Local loopback HTTP playtest bridge for automated AI playtesting of MediaCraft. Never packaged into release JARs.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.flopper.mediacraft.playtest.PlaytestBridgeMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "mediacraft": "*"
+  }
+}

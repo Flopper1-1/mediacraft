@@ -3,6 +3,8 @@ package com.flopper.mediacraft;
 import com.flopper.mediacraft.core.AudioQualityTier;
 import com.flopper.mediacraft.core.HardDriveTier;
 import com.flopper.mediacraft.core.InternetQualityTier;
+import com.flopper.mediacraft.core.JukeboxInteractionHelper;
+import com.flopper.mediacraft.core.SecurityCameraHelper;
 import com.flopper.mediacraft.core.VideoQualityTier;
 import com.flopper.mediacraft.media.PanoramaProjector;
 import com.flopper.mediacraft.network.MediaNetworkState;
@@ -192,5 +194,148 @@ class ServerStorageAndCamera360Test {
         for (int f = 0; f < 4; f++) {
             assertEquals(faceColors[f], pano[midY * PanoramaProjector.PANO_W + f * qW + qW / 2]);
         }
+    }
+
+    @Test
+    void panoramaProjectorKeepsVerticalPillarsStraightAndSeamsAlignedWhenPitched() {
+        int srcW = 320;
+        int srcH = 180;
+        double aspect = (double) srcW / srcH;
+
+        for (float pitchDeg : new float[]{-15.0f, 0.0f, 20.0f}) {
+            float vFov = PanoramaProjector.computeVerticalFovForPanoFace(aspect, pitchDeg);
+            double tanHalfV = Math.tan(Math.toRadians(vFov * 0.5));
+            double tanHalfH = aspect * tanHalfV;
+            double pitchRad = Math.toRadians(pitchDeg);
+            double sinP = Math.sin(pitchRad);
+            double cosP = Math.cos(pitchRad);
+
+            // Render 4 synthetic perspective faces viewing vertical colored pillars placed right on
+            // the ±45° seams (azimuths -90°, 0°, +90°, ±180°) with angular half-width 6°.
+            int[] pano = new int[PanoramaProjector.PANO_W * PanoramaProjector.PANO_H];
+            int bgColor = 0xFF202028;
+            int[] seamPillarColors = {0xFF0000FF, 0xFFFFFF00, 0xFFFF0000, 0xFF00FF00}; // -180, -90, 0, +90
+            double[] seamAzDeg = {-180.0, -90.0, 0.0, 90.0};
+
+            for (int f = 0; f < 4; f++) {
+                int[] src = new int[srcW * srcH];
+                double faceYawRad = Math.toRadians(PanoramaProjector.faceCenterYaw(0.0f, f));
+                for (int iy = 0; iy < srcH; iy++) {
+                    double sy = (1.0 - 2.0 * iy / (srcH - 1.0)) * tanHalfV;
+                    for (int ix = 0; ix < srcW; ix++) {
+                        double sx = (2.0 * ix / (srcW - 1.0) - 1.0) * tanHalfH;
+                        // Camera-space ray -> face-yaw-aligned world ray (inverse of MC pitch rotation)
+                        double rx = sx;
+                        double ry = sy * cosP - sinP;
+                        double rz = sy * sinP + cosP;
+                        double len = Math.sqrt(rx * rx + ry * ry + rz * rz);
+                        double horizAz = Math.toDegrees(Math.atan2(rx / len, rz / len) + faceYawRad);
+                        while (horizAz > 180.0) horizAz -= 360.0;
+                        while (horizAz <= -180.0) horizAz += 360.0;
+
+                        int color = bgColor;
+                        for (int p = 0; p < seamAzDeg.length; p++) {
+                            double diff = Math.abs(horizAz - seamAzDeg[p]);
+                            if (diff > 180.0) diff = 360.0 - diff;
+                            if (diff <= 6.0) {
+                                color = seamPillarColors[p];
+                                break;
+                            }
+                        }
+                        src[iy * srcW + ix] = color;
+                    }
+                }
+                PanoramaProjector.projectFaceIntoPanorama(
+                        src, srcW, srcH, vFov, f, pitchDeg, pano, PanoramaProjector.PANO_W, PanoramaProjector.PANO_H
+                );
+            }
+
+            // At every seam (0, w/4, w/2, 3w/4), the pillar must remain vertical across the full height
+            // (zero tapering or corner cutoff) at x = seam - 2 and x = seam + 2.
+            int qW = PanoramaProjector.PANO_W / 4;
+            for (int p = 0; p < 4; p++) {
+                int seamX = p * qW;
+                int leftX = Math.floorMod(seamX - 2, PanoramaProjector.PANO_W);
+                int rightX = Math.floorMod(seamX + 2, PanoramaProjector.PANO_W);
+                int expected = seamPillarColors[p];
+                for (int y = 6; y < PanoramaProjector.PANO_H - 6; y++) {
+                    int cl = pano[y * PanoramaProjector.PANO_W + leftX];
+                    int cr = pano[y * PanoramaProjector.PANO_W + rightX];
+                    assertEquals(expected, cl,
+                            "pitch=" + pitchDeg + " seam=" + p + " left pixel drifted at y=" + y);
+                    assertEquals(expected, cr,
+                            "pitch=" + pitchDeg + " seam=" + p + " right pixel drifted at y=" + y);
+                }
+            }
+        }
+    }
+
+    @Test
+    void jukeboxInteractionHelperHandlesEmptyAndHeldMediaCraftItems() {
+        assertTrue(JukeboxInteractionHelper.shouldOpenJukeboxScreen(true, false, false));
+        assertTrue(JukeboxInteractionHelper.shouldOpenJukeboxScreen(true, true, false));
+        assertTrue(JukeboxInteractionHelper.shouldOpenJukeboxScreen(true, true, true));
+        assertFalse(JukeboxInteractionHelper.shouldOpenJukeboxScreen(true, false, true));
+        assertFalse(JukeboxInteractionHelper.shouldOpenJukeboxScreen(false, false, false));
+        assertFalse(JukeboxInteractionHelper.shouldOpenJukeboxScreen(false, true, false));
+
+        assertFalse(JukeboxInteractionHelper.shouldHandleHand(true, true, false));
+        assertTrue(JukeboxInteractionHelper.shouldHandleHand(true, true, true));
+        assertTrue(JukeboxInteractionHelper.shouldHandleHand(true, false, false));
+        assertTrue(JukeboxInteractionHelper.shouldHandleHand(false, true, false));
+    }
+
+    @Test
+    void securityCameraDefaultNamesDifferentiateStandardAnd360() {
+        assertEquals("CAM-01", SecurityCameraHelper.defaultCameraName(false));
+        assertEquals("CAM-360", SecurityCameraHelper.defaultCameraName(true));
+    }
+
+    @Test
+    void panoramaOverlayStampsHighContrastCompassTicksAndLabeledBadge() {
+        int w = PanoramaProjector.PANO_W;
+        int h = PanoramaProjector.PANO_H;
+        int sky = 0xFF99CCFF;
+
+        int[] liveBuf = new int[w * h];
+        java.util.Arrays.fill(liveBuf, sky);
+        PanoramaProjector.stampPanoramaCompass(liveBuf, w, h, false);
+
+        // Center compass tick (0xFF55EEFF) is framed by darker backing pixels so it reads against bright sky.
+        int centerX = w / 2;
+        assertEquals(0xFF55EEFF, liveBuf[0 * w + centerX]);
+        assertEquals(0xFF55EEFF, liveBuf[6 * w + centerX]);
+        int sideLum = rgbLum(liveBuf[3 * w + centerX - 1]);
+        assertTrue(sideLum < 80, "Expected dark backing beside center tick, got lum=" + sideLum);
+        int bottomLum = rgbLum(liveBuf[7 * w + centerX]);
+        assertTrue(bottomLum < 80, "Expected dark backing below center tick, got lum=" + bottomLum);
+
+        // LIVE pill at (6, 8) renders dark backing + bright glyph pixels (not an unlabeled 6x6 green square).
+        assertTrue(rgbLum(liveBuf[8 * w + 10]) < 80, "Expected dark pill border/backing at top of LIVE badge");
+        int brightTextPixels = 0;
+        for (int y = 10; y < 15; y++) {
+            for (int x = 14; x < 29; x++) {
+                if (liveBuf[y * w + x] == 0xFFF2F6FA) brightTextPixels++;
+            }
+        }
+        assertTrue(brightTextPixels >= 20, "Expected crisp LIVE glyph pixels, found " + brightTextPixels);
+
+        int[] recBuf = new int[w * h];
+        java.util.Arrays.fill(recBuf, sky);
+        PanoramaProjector.stampStatusBadge(recBuf, w, h, true, 5, 5);
+        int recTextPixels = 0;
+        for (int y = 7; y < 12; y++) {
+            for (int x = 13; x < 24; x++) {
+                if (recBuf[y * w + x] == 0xFFFFDDDD) recTextPixels++;
+            }
+        }
+        assertTrue(recTextPixels >= 15, "Expected crisp REC glyph pixels, found " + recTextPixels);
+    }
+
+    private static int rgbLum(int argb) {
+        int r = (argb >>> 16) & 0xFF;
+        int g = (argb >>> 8) & 0xFF;
+        int b = argb & 0xFF;
+        return (r * 3 + g * 6 + b) / 10;
     }
 }

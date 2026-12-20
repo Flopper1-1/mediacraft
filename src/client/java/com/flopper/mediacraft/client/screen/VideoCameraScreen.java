@@ -1078,9 +1078,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 			Optional<InternetQualityTier> nt = VideoCameraItem.getInternetTier(cam);
 
 			String usedStr = MediaCraftClientHooks.get().formatDuration(fd.totalDurationMs()) + " / 20:00";
-			gui.text(this.font,
-					drive.isEmpty() ? "Drive: [Empty]" : "Drive: " + fd.clipCount() + " clip(s) [" + usedStr + "]",
-					cx + 2, top + 32, 0xFFFFDD66);
+			String driveLine = drive.isEmpty() ? "Drive: [Empty]" : "Drive: " + fd.clipCount() + " clip(s) [" + usedStr + "]";
 			String mfr = DeviceSlotHelper.readLinkData(cam).safeManufacturerId();
 			if (!mfr.isEmpty()) {
 				gui.centeredText(this.font, "MFR: " + mfr, cx + 30, top + 7, 0xFF55DDDD);
@@ -1089,6 +1087,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 					+ " A:" + at.map(a -> a.getBitrateKbps() + "k").orElse("-")
 					+ " N:" + nt.map(InternetQualityTier::getDisplayName).orElse("-");
 			gui.text(this.font, modLine, cx - 190, top + 91, 0xFF88FFAA);
+			gui.text(this.font, driveLine, cx + 190 - this.font.width(driveLine), top + 91, 0xFFFFDD66);
 			gui.text(this.font, "Free Optimization Caps (Recording & Photos):", cx - 190, top + 148, 0xFFBBBBDD);
 			if (!statusMessage.isEmpty()) {
 				gui.centeredText(this.font, statusMessage, cx, top + 196, statusError ? 0xFFFF6666 : 0xFFAAFFAA);

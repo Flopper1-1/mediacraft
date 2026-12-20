@@ -6,6 +6,8 @@ import com.flopper.mediacraft.block.ServerBlockEntity;
 import com.flopper.mediacraft.block.WirelessAccessPointBlockEntity;
 import com.flopper.mediacraft.core.AdvancementHelper;
 import com.flopper.mediacraft.core.BodycamHelper;
+import com.flopper.mediacraft.core.JukeboxInteractionHelper;
+import com.flopper.mediacraft.core.MediaCraftClientHooks;
 import com.flopper.mediacraft.core.ModDataComponents;
 import com.flopper.mediacraft.network.MediaNetworkState;
 import com.flopper.mediacraft.network.ModNetworking;
@@ -20,9 +22,17 @@ import com.flopper.mediacraft.registry.ModSounds;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.JukeboxBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +57,32 @@ public class MediaCraftMod implements ModInitializer {
 		ModItems.initialize();
 		BodycamSmithingRecipe.initialize();
 		ModNetworking.initialize();
+
+		// Runs before vanilla's secondary-use item bypass so shift-right-clicking a Jukebox
+		// while holding a non-block item (e.g. Portable Music Player) still opens JukeboxScreen.
+		UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
+			if (player.isSpectator() || !player.isShiftKeyDown()) {
+				return InteractionResult.PASS;
+			}
+			BlockPos pos = hitResult.getBlockPos();
+			BlockState state = level.getBlockState(pos);
+			if (!(state.getBlock() instanceof JukeboxBlock)) {
+				return InteractionResult.PASS;
+			}
+			boolean hasRecord = state.getValue(JukeboxBlock.HAS_RECORD);
+			boolean mainIsBlock = player.getMainHandItem().getItem() instanceof BlockItem;
+			if (!JukeboxInteractionHelper.shouldHandleHand(hand == InteractionHand.OFF_HAND, mainIsBlock, hasRecord)) {
+				return InteractionResult.PASS;
+			}
+			ItemStack stack = player.getItemInHand(hand);
+			if (!JukeboxInteractionHelper.shouldOpenJukeboxScreen(true, hasRecord, stack.getItem() instanceof BlockItem)) {
+				return InteractionResult.PASS;
+			}
+			if (level.isClientSide()) {
+				MediaCraftClientHooks.get().openJukeboxScreen(pos);
+			}
+			return InteractionResult.SUCCESS;
+		});
 
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			PLAYER_LAST_DIM.clear();

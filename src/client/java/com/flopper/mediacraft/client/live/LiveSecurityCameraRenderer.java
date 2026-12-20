@@ -56,17 +56,22 @@ public final class LiveSecurityCameraRenderer {
 		final DynamicTexture texture;
 		final Identifier textureId;
 		final int[] pixels;
+		final int[] panoStagingPixels;
 		final float[] depthBuf;
 		long lastUpdateMs = 0L;
 		long lastRequestedMs = 0L;
 		boolean hasRealFrame = false;
 		int nextPanoFace = 0;
+		int panoFaceMask = 0;
+		float lastPanoCenterYaw = Float.NaN;
+		float lastPanoPitch = Float.NaN;
 
 		FeedState(BlockPos pos, boolean panoramic) {
 			this.panoramic = panoramic;
 			this.width = panoramic ? PanoramaProjector.PANO_W : FEED_W;
 			this.height = panoramic ? PanoramaProjector.PANO_H : FEED_H;
 			this.pixels = new int[this.width * this.height];
+			this.panoStagingPixels = panoramic ? new int[this.width * this.height] : null;
 			this.depthBuf = new float[this.width * this.height];
 			NativeImage img = new NativeImage(this.width, this.height, false);
 			this.textureId = MediaCraftMod.id("dynamic/cam_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ());
@@ -122,6 +127,11 @@ public final class LiveSecurityCameraRenderer {
 			FEEDS.put(key, existing);
 		}
 		return existing;
+	}
+
+	public static boolean hasRealFrame(BlockPos camPos) {
+		FeedState state = FEEDS.get(camPos);
+		return state != null && state.hasRealFrame;
 	}
 
 	public static Identifier getFeedTexture(BlockPos camPos) {
@@ -195,7 +205,9 @@ public final class LiveSecurityCameraRenderer {
 			boolean wanted = cam.isRecording()
 					|| (state != null && (now - state.lastRequestedMs) <= ACTIVE_REQUEST_TTL_MS);
 			if (!wanted) continue;
-			long interval = cam.isPanoramic() ? PANO_FACE_INTERVAL_MS : FRAME_INTERVAL_MS;
+			long interval = (cam.isPanoramic() && (state == null || !state.hasRealFrame))
+					? 0L
+					: (cam.isPanoramic() ? PANO_FACE_INTERVAL_MS : FRAME_INTERVAL_MS);
 			if (state == null || (now - state.lastUpdateMs) >= interval) {
 				due.add(cam);
 			}
@@ -217,10 +229,18 @@ public final class LiveSecurityCameraRenderer {
 			default -> 0.0f;
 		};
 		boolean isPano = target.isPanoramic();
-		int panoFace = state.nextPanoFace & 3;
 		float centerYaw = baseYaw + target.getEffectiveYawOffset();
-		float yaw = isPano ? PanoramaProjector.faceCenterYaw(centerYaw, panoFace) : centerYaw;
 		float pitch = isPano ? Math.max(-30.0f, Math.min(30.0f, target.getPitch())) : target.getPitch();
+		if (isPano && (Float.isNaN(state.lastPanoCenterYaw)
+				|| Math.abs(centerYaw - state.lastPanoCenterYaw) > 0.5f
+				|| Math.abs(pitch - state.lastPanoPitch) > 0.5f)) {
+			state.panoFaceMask = 0;
+			state.nextPanoFace = 0;
+			state.lastPanoCenterYaw = centerYaw;
+			state.lastPanoPitch = pitch;
+		}
+		int panoFace = state.nextPanoFace & 3;
+		float yaw = isPano ? PanoramaProjector.faceCenterYaw(centerYaw, panoFace) : centerYaw;
 		float yawRad = (float) Math.toRadians(yaw);
 		float pitchRad = (float) Math.toRadians(pitch);
 		double cosP = Math.cos(pitchRad);
@@ -235,7 +255,7 @@ public final class LiveSecurityCameraRenderer {
 			captureOrigin = Vec3.atCenterOf(target.getBlockPos()).add(xBias, yBias, zBias);
 			captureYaw = yaw;
 			capturePitch = pitch;
-			captureFov = PanoramaProjector.computeVerticalFovFor90DegHorizontal(winAspect);
+			captureFov = PanoramaProjector.computeVerticalFovForPanoFace(winAspect, pitch);
 		} else {
 			double yBias = face == AttachFace.CEILING ? -0.15 : (face == AttachFace.FLOOR ? 0.15 : 0.0);
 			double zoom = Math.max(1.0, Math.min(4.0, target.getZoom()));
@@ -245,6 +265,7 @@ public final class LiveSecurityCameraRenderer {
 			captureFov = (float) (70.0 / zoom);
 		}
 		final float usedCaptureFov = captureFov;
+		final float usedCapturePitch = pitch;
 
 		if (!REAL_CAPTURE_IN_FLIGHT.compareAndSet(false, true)) {
 			return;
@@ -266,29 +287,27 @@ public final class LiveSecurityCameraRenderer {
 					int[] raw = img.getPixels();
 					if (isPano) {
 						PanoramaProjector.projectFaceIntoPanorama(
-								raw, srcW, srcH, usedCaptureFov, panoFace,
-								state.pixels, state.width, state.height
+								raw, srcW, srcH, usedCaptureFov, panoFace, usedCapturePitch,
+								state.panoStagingPixels, state.width, state.height
 						);
-						PanoramaProjector.stampPanoramaCompass(
-								state.pixels, state.width, state.height, target.isRecording()
-						);
+						state.panoFaceMask |= (1 << panoFace);
 						state.nextPanoFace = (panoFace + 1) & 3;
+						if ((state.panoFaceMask & 0xF) == 0xF) {
+							System.arraycopy(state.panoStagingPixels, 0, state.pixels, 0, state.pixels.length);
+							PanoramaProjector.stampPanoramaCompass(
+									state.pixels, state.width, state.height, target.isRecording()
+							);
+							uploadStateTexture(state);
+							state.hasRealFrame = true;
+							state.panoFaceMask = 0;
+						}
 					} else {
 						int[] scaled = McavContainer.scaleArgbBilinear(raw, srcW, srcH, state.width, state.height);
 						System.arraycopy(scaled, 0, state.pixels, 0, state.width * state.height);
 						stampLiveIndicator(state.pixels, target.isRecording());
+						uploadStateTexture(state);
+						state.hasRealFrame = true;
 					}
-					NativeImage texImg = state.texture.getPixels();
-					if (texImg != null) {
-						for (int y = 0; y < state.height; y++) {
-							int row = y * state.width;
-							for (int x = 0; x < state.width; x++) {
-								texImg.setPixel(x, y, state.pixels[row + x]);
-							}
-						}
-						state.texture.upload();
-					}
-					state.hasRealFrame = true;
 				} finally {
 					img.close();
 					REAL_CAPTURE_IN_FLIGHT.set(false);
@@ -314,15 +333,7 @@ public final class LiveSecurityCameraRenderer {
 	}
 
 	private static void stampLiveIndicator(int[] pixels, boolean recording) {
-		boolean blink = ((System.currentTimeMillis() / 500L) % 2) == 0;
-		if (blink) {
-			int dotColor = recording ? 0xFFFF2222 : 0xFF44FF44;
-			for (int y = 5; y < 11; y++) {
-				for (int x = 6; x < 12; x++) {
-					pixels[y * FEED_W + x] = dotColor;
-				}
-			}
-		}
+		PanoramaProjector.stampStatusBadge(pixels, FEED_W, FEED_H, recording, 5, 5);
 	}
 
 	private static void renderSoftwareWorldFeed(ClientLevel level, SecurityCameraBlockEntity cam, FeedState state) {
