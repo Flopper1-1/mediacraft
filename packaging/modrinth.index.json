@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
   "game": "minecraft",
-  "versionId": "3.0.0+mc26.2",
+  "versionId": "3.0.0+mc26.1.2",
   "name": "MediaCraft",
   "summary": "Portable music players, custom audio disks, photo & video cameras with tiered upgrades, Simple Voice Chat capture, and Iris shader support for Minecraft 26.3 Fabric.",
   "dependencies": {
-    "minecraft": "26.2",
+    "minecraft": "26.1.2",
     "fabric-loader": "0.20.1"
   },
   "files": [

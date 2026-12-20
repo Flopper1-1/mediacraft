@@ -170,7 +170,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 				return;
 			}
 			if (minecraft != null) {
-				minecraft.gui.setScreen(ServerVideoBrowserScreen.forMonitor(
+				minecraft.setScreen(ServerVideoBrowserScreen.forMonitor(
 						this, controllerPos, cur.getLinkedServerId().get(), cur.getDeviceId(), !cur.getInsertedFlashDrive().isEmpty()
 				));
 			}
@@ -254,7 +254,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 	private void openNetModulePicker() {
 		if (minecraft == null) return;
 		MonitorBlockEntity mbe = getMonitor();
-		minecraft.gui.setScreen(new ModulePickerScreen(
+		minecraft.setScreen(new ModulePickerScreen(
 				this,
 				mbe != null ? mbe.getMonitorName() : "Monitor",
 				ModulePickerScreen.ModuleKind.INTERNET,
@@ -289,7 +289,7 @@ public class MonitorScreen extends Screen implements LiveRefreshableScreen {
 	private void openServerPicker() {
 		if (minecraft == null) return;
 		MonitorBlockEntity mbe = getMonitor();
-		minecraft.gui.setScreen(new ServerPickerScreen(
+		minecraft.setScreen(new ServerPickerScreen(
 				this,
 				mbe != null ? mbe.getMonitorName() : "Monitor",
 				0,

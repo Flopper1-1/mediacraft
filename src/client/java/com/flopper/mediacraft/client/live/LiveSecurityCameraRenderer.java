@@ -274,13 +274,13 @@ public final class LiveSecurityCameraRenderer {
 		capturing = true;
 		try {
 			gr.setRenderBlockOutline(false);
-			gr.update(dt);
+			gr.update(dt, true);
 			gr.extract(dt, true);
 			if (gr instanceof GameRendererCaptureHelper helper) {
 				helper.mediacraft$prepareOffscreenLevelRender(dt);
 			}
 			gr.renderLevel(dt);
-			Screenshot.takeScreenshot(gr.mainRenderTarget(), img -> {
+			Screenshot.takeScreenshot(mc.getMainRenderTarget(), img -> {
 				try {
 					int srcW = img.getWidth();
 					int srcH = img.getHeight();
@@ -328,7 +328,7 @@ public final class LiveSecurityCameraRenderer {
 			}
 			capturing = false;
 			gr.setRenderBlockOutline(true);
-			gr.update(dt);
+			gr.update(dt, true);
 		}
 	}
 

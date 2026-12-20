@@ -280,7 +280,7 @@ public class PortableMusicPlayerScreen extends Screen implements LiveRefreshable
 
 	private void openWriterModulePicker() {
 		if (minecraft == null) return;
-		minecraft.gui.setScreen(new ModulePickerScreen(
+		minecraft.setScreen(new ModulePickerScreen(
 				this,
 				"Music Player",
 				ModulePickerScreen.ModuleKind.AUDIO,
@@ -297,7 +297,7 @@ public class PortableMusicPlayerScreen extends Screen implements LiveRefreshable
 
 	private void openServerPicker() {
 		if (minecraft == null) return;
-		minecraft.gui.setScreen(new ServerPickerScreen(
+		minecraft.setScreen(new ServerPickerScreen(
 				this,
 				"Portable Music Player",
 				hand.ordinal(),

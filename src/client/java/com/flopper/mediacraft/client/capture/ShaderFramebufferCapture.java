@@ -150,14 +150,14 @@ public final class ShaderFramebufferCapture {
 		boolean screenshotTaken = false;
 		try {
 			gr.setRenderBlockOutline(false);
-			gr.update(dt);
+			gr.update(dt, true);
 			gr.extract(dt, true);
 			if (gr instanceof GameRendererCaptureHelper helper) {
 				helper.mediacraft$prepareOffscreenLevelRender(dt);
 			}
 			gr.renderLevel(dt);
 			screenshotTaken = true;
-			Screenshot.takeScreenshot(gr.mainRenderTarget(), img -> {
+			Screenshot.takeScreenshot(mc.getMainRenderTarget(), img -> {
 				try {
 					int srcW = img.getWidth();
 					int srcH = img.getHeight();
@@ -191,7 +191,7 @@ public final class ShaderFramebufferCapture {
 			mc.options.setCameraType(savedType);
 			firstPersonCapturing = false;
 			gr.setRenderBlockOutline(true);
-			gr.update(dt);
+			gr.update(dt, true);
 		}
 	}
 
@@ -435,7 +435,7 @@ public final class ShaderFramebufferCapture {
 		if (photoReq != null && readbackInFlight.compareAndSet(false, true)) {
 			this.pendingPhotoReq = null;
 			try {
-				Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), img -> {
+				Screenshot.takeScreenshot(mc.getMainRenderTarget(), img -> {
 					try {
 						handleCapturedPhoto(img, photoReq);
 					} finally {
@@ -513,7 +513,7 @@ public final class ShaderFramebufferCapture {
 			final McavAsyncWriter targetWriter = videoWriter;
 			final LiveStreamTarget finalLiveTarget = liveDue ? liveTarget : null;
 			try {
-				Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), img -> {
+				Screenshot.takeScreenshot(mc.getMainRenderTarget(), img -> {
 					try {
 						int srcW = img.getWidth();
 						int srcH = img.getHeight();

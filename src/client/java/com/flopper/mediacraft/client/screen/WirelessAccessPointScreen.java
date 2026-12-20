@@ -53,7 +53,7 @@ public class WirelessAccessPointScreen extends Screen implements LiveRefreshable
 
 	private void openModulePicker() {
 		if (minecraft == null) return;
-		minecraft.gui.setScreen(new ModulePickerScreen(
+		minecraft.setScreen(new ModulePickerScreen(
 				this,
 				"Wireless Access Point",
 				ModulePickerScreen.ModuleKind.INTERNET,

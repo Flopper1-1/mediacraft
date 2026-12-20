@@ -50,7 +50,7 @@ public final class ClientNetworkDirectory {
 
 	public static void notifyOpenScreen(@Nullable Boolean ok, @Nullable String message) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.gui != null && mc.gui.screen() instanceof LiveRefreshableScreen refreshable) {
+		if (mc.gui != null && mc.screen instanceof LiveRefreshableScreen refreshable) {
 			refreshable.onLiveNetworkUpdate(ok, message);
 		}
 	}

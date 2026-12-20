@@ -178,7 +178,7 @@ public class ServerPickerScreen extends Screen implements LiveRefreshableScreen 
 
 	private void returnToParent() {
 		if (minecraft != null) {
-			minecraft.gui.setScreen(parent);
+			minecraft.setScreen(parent);
 			if (parent instanceof LiveRefreshableScreen refreshable) {
 				refreshable.onLiveNetworkUpdate(null, null);
 			}

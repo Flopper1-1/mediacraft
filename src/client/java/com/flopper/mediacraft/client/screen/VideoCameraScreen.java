@@ -241,7 +241,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 						return;
 					}
 					if (minecraft != null) {
-						minecraft.gui.setScreen(ServerVideoBrowserScreen.forVideoCamera(
+						minecraft.setScreen(ServerVideoBrowserScreen.forVideoCamera(
 								this, hand, curLink.linkedServerId().get(), curLink.deviceId(),
 								!VideoCameraItem.getFlashDrive(getCamera()).isEmpty()
 						));
@@ -896,7 +896,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 			case INTERNET -> VideoCameraActionC2SPayload.ACTION_SWAP_INTERNET_MODULE;
 			case HARD_DRIVE -> throw new IllegalArgumentException("Hard Drives only install on Servers");
 		};
-		minecraft.gui.setScreen(new ModulePickerScreen(
+		minecraft.setScreen(new ModulePickerScreen(
 				this,
 				"Video Camera",
 				kind,
@@ -927,7 +927,7 @@ public class VideoCameraScreen extends Screen implements LiveRefreshableScreen {
 
 	private void openServerPicker() {
 		if (minecraft == null) return;
-		minecraft.gui.setScreen(new ServerPickerScreen(
+		minecraft.setScreen(new ServerPickerScreen(
 				this,
 				"Video Camera",
 				hand.ordinal(),

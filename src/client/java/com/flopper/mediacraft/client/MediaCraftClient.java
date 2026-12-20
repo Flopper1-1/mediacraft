@@ -219,7 +219,7 @@ public class MediaCraftClient implements ClientModInitializer {
 		MediaCraftClientHooks.register(new MediaCraftClientHooks() {
 			@Override
 			public void openMusicPlayerScreen(InteractionHand hand) {
-				Minecraft.getInstance().gui.setScreen(new PortableMusicPlayerScreen(hand));
+				Minecraft.getInstance().setScreen(new PortableMusicPlayerScreen(hand));
 			}
 
 			@Override
@@ -241,42 +241,42 @@ public class MediaCraftClient implements ClientModInitializer {
 
 			@Override
 			public void openPhotoCameraScreen(InteractionHand hand) {
-				Minecraft.getInstance().gui.setScreen(new PhotoCameraScreen(hand));
+				Minecraft.getInstance().setScreen(new PhotoCameraScreen(hand));
 			}
 
 			@Override
 			public void openPhotoViewerScreen(PrintedPhotoData data) {
-				Minecraft.getInstance().gui.setScreen(new PhotoViewerScreen(data));
+				Minecraft.getInstance().setScreen(new PhotoViewerScreen(data));
 			}
 
 			@Override
 			public void openVideoCameraScreen(InteractionHand hand) {
-				Minecraft.getInstance().gui.setScreen(new VideoCameraScreen(hand));
+				Minecraft.getInstance().setScreen(new VideoCameraScreen(hand));
 			}
 
 			@Override
 			public void openJukeboxScreen(BlockPos pos) {
-				Minecraft.getInstance().gui.setScreen(new JukeboxScreen(pos));
+				Minecraft.getInstance().setScreen(new JukeboxScreen(pos));
 			}
 
 			@Override
 			public void openSecurityCameraScreen(BlockPos pos) {
-				Minecraft.getInstance().gui.setScreen(new SecurityCameraScreen(pos));
+				Minecraft.getInstance().setScreen(new SecurityCameraScreen(pos));
 			}
 
 			@Override
 			public void openMonitorScreen(BlockPos pos) {
-				Minecraft.getInstance().gui.setScreen(new MonitorScreen(pos));
+				Minecraft.getInstance().setScreen(new MonitorScreen(pos));
 			}
 
 			@Override
 			public void openServerScreen(BlockPos pos) {
-				Minecraft.getInstance().gui.setScreen(new ServerScreen(pos));
+				Minecraft.getInstance().setScreen(new ServerScreen(pos));
 			}
 
 			@Override
 			public void openWapScreen(BlockPos pos) {
-				Minecraft.getInstance().gui.setScreen(new WirelessAccessPointScreen(pos));
+				Minecraft.getInstance().setScreen(new WirelessAccessPointScreen(pos));
 			}
 
 			@Override

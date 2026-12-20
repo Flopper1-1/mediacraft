@@ -211,7 +211,7 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
 
         this.addRenderableWidget(Button.builder(Component.literal("< Back"), b -> {
             stopPreview();
-            if (minecraft != null) minecraft.gui.setScreen(parent);
+            if (minecraft != null) minecraft.setScreen(parent);
         }).bounds(cx + 114, top + 28, 76, 18).build());
 
         // Action / Password Row (top + 49)
@@ -628,7 +628,7 @@ public class ServerVideoBrowserScreen extends Screen implements LiveRefreshableS
     public void onClose() {
         stopPreview();
         if (minecraft != null) {
-            minecraft.gui.setScreen(parent);
+            minecraft.setScreen(parent);
         }
     }
 

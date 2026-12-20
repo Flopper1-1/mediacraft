@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.WindowRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -47,7 +46,7 @@ public class GameRendererMixin implements GameRendererCaptureHelper {
 				&& this.mainRenderTarget.getDepthTexture() != null) {
 			RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
 					this.mainRenderTarget.getColorTexture(),
-					new Vector4f(0.0F, 0.0F, 0.0F, 0.0F),
+					0,
 					this.mainRenderTarget.getDepthTexture(),
 					0.0
 			);

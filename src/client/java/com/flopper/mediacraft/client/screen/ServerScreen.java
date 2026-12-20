@@ -133,14 +133,14 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 			this.addRenderableWidget(Button.builder(Component.literal("Public Videos"), b -> {
 				if (minecraft != null && sbe != null) {
-					minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), true, ""));
+					minecraft.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), true, ""));
 				}
 			}).bounds(cx - 125, top + 128, 250, 20).build());
 
 			if (isLocalOwner(sbe, entry)) {
 				this.addRenderableWidget(Button.builder(Component.literal("Owner Library (View All)"), b -> {
 					if (minecraft != null && sbe != null) {
-						minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), false, ""));
+						minecraft.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), false, ""));
 					}
 				}).bounds(cx - 125, top + 154, 250, 20).build());
 			}
@@ -183,7 +183,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 
 		this.addRenderableWidget(Button.builder(Component.literal("Library"), b -> {
 			if (minecraft != null && sbe != null) {
-				minecraft.gui.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), false, unlockedPassword));
+				minecraft.setScreen(ServerVideoBrowserScreen.forServer(this, pos, sbe.getServerId(), false, unlockedPassword));
 			}
 		}).bounds(cx + 96, top + 14, 94, 18).build());
 
@@ -343,7 +343,7 @@ public class ServerScreen extends Screen implements LiveRefreshableScreen {
 			case AUDIO -> UpdateServerC2SPayload.ACTION_SWAP_AUDIO_MODULE;
 			case HARD_DRIVE -> UpdateServerC2SPayload.ACTION_SWAP_HARD_DRIVE;
 		};
-		minecraft.gui.setScreen(new ModulePickerScreen(
+		minecraft.setScreen(new ModulePickerScreen(
 				this,
 				title,
 				kind,

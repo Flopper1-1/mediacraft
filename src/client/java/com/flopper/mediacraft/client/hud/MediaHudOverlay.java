@@ -27,7 +27,7 @@ public class MediaHudOverlay implements HudElement {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor gui, DeltaTracker deltaTracker) {
 		Minecraft mc = Minecraft.getInstance();
-		if (mc.player == null || mc.gui.screen() != null) {
+		if (mc.player == null || mc.screen != null) {
 			return;
 		}
 		int w = gui.guiWidth();

@@ -258,7 +258,7 @@ public class SecurityCameraScreen extends Screen implements LiveRefreshableScree
 	private void openServerPicker() {
 		if (minecraft == null) return;
 		SecurityCameraBlockEntity cam = getCamera();
-		minecraft.gui.setScreen(new ServerPickerScreen(
+		minecraft.setScreen(new ServerPickerScreen(
 				this,
 				cam != null ? cam.getCameraName() : "Security Camera",
 				0,

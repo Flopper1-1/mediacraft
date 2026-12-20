@@ -132,7 +132,7 @@ public class MonitorBlockEntityRenderer implements BlockEntityRenderer<MonitorBl
 		if (frontDot < -0.05) {
 			return false;
 		}
-		Camera cam = Minecraft.getInstance().gameRenderer.mainCamera();
+		Camera cam = Minecraft.getInstance().gameRenderer.getMainCamera();
 		Frustum frustum = cam.getCullFrustum();
 		if (frustum != null && !frustum.isVisible(box)) {
 			return false;

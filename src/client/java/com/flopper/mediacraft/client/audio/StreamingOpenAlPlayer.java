@@ -197,7 +197,7 @@ public final class StreamingOpenAlPlayer {
 		this.gamePaused = mc.isPaused();
 
 		// Guard against lingering video preview audio after closing/switching away from VideoCameraScreen
-		if (activeStreams.containsKey("video_preview") && !(mc.gui.screen() instanceof VideoCameraScreen)) {
+		if (activeStreams.containsKey("video_preview") && !(mc.screen instanceof VideoCameraScreen)) {
 			stop("video_preview");
 		}
 

@@ -99,7 +99,7 @@ public class PhotoCameraScreen extends Screen implements LiveRefreshableScreen {
 
 	private void openVideoModulePicker() {
 		if (minecraft == null) return;
-		minecraft.gui.setScreen(new ModulePickerScreen(
+		minecraft.setScreen(new ModulePickerScreen(
 				this,
 				"Photo Camera",
 				ModulePickerScreen.ModuleKind.VIDEO,
@@ -120,7 +120,7 @@ public class PhotoCameraScreen extends Screen implements LiveRefreshableScreen {
 
 	private void openServerPicker() {
 		if (minecraft == null) return;
-		minecraft.gui.setScreen(new ServerPickerScreen(
+		minecraft.setScreen(new ServerPickerScreen(
 				this,
 				"Photo Camera",
 				hand.ordinal(),
